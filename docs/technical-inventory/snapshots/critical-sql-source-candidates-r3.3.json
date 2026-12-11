@@ -1,0 +1,3047 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-SQL-SOURCE-CANDIDATE/1",
+  "sourceSha": "773f4d35217f2518e7cbfb327bdaaea50e769322",
+  "status": "CRITICAL_SLICE_SOURCE_HINTS",
+  "counts": {
+    "files": 11,
+    "sqlReferences": 222,
+    "tables": 42,
+    "transactionAnnotationLines": 105,
+    "repositoryOrPortFields": 25
+  },
+  "limitations": [
+    "Class-level lexical SQL hints only; no resolved method-to-SQL edge, no Java AST, no JPA generated SQL, no dynamic SQL resolution",
+    "Owner anchor operations are class-level potential impacts, not a claim every operation touches every table",
+    "No actual transaction propagation, database execution, repository or FAS qualification"
+  ],
+  "sources": [
+    {
+      "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+      "blob": "7b39eb2016c011c0c6490d73893443711d7ea13d",
+      "operationOwnerAnchorCandidates": [
+        "cancelSellerOrder",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "rmOidcSellerConfirm",
+        "rmOidcSellerFulfill"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 70,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 76,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 106,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 121,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 127,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 132,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 155,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 163,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 177,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 184,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 204,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 215,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 225,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 234,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 249,
+          "table": "crm.sales_order_status_event",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 57,
+          "value": "@Transactional"
+        },
+        {
+          "line": 98,
+          "value": "@Transactional"
+        },
+        {
+          "line": 146,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 33,
+          "declaration": "private final OrderInventoryPort inventory;"
+        },
+        {
+          "line": 34,
+          "declaration": "private final JdbcTemplate jdbc;"
+        },
+        {
+          "line": 35,
+          "declaration": "private final WarehouseStaffScopeService warehouseStaff;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+      "blob": "4a8f4856568b5ef59b2707cd85f8d0f08a980e23",
+      "operationOwnerAnchorCandidates": [
+        "assignPicker",
+        "confirmPickedLine",
+        "confirmPickingRepack",
+        "currentPickingException",
+        "declinePickingBuyerChange",
+        "markPickingReady",
+        "pickingProgress",
+        "pickingQueue",
+        "pickingResponsibility",
+        "reportPickingException",
+        "resolvePickingPhysical",
+        "restartPicking",
+        "startPicking"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 83,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 89,
+          "table": "crm.sales_picking_assignment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 123,
+          "table": "crm.sales_picking_assignment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 125,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 127,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 129,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 146,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 146,
+          "table": "crm.sales_picking_assignment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 150,
+          "table": "crm.sales_picking_assignment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 167,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 170,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 174,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 175,
+          "table": "crm.cat_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 234,
+          "table": "crm.sales_picking_assignment",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 247,
+          "table": "public.iam_workspace",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 248,
+          "table": "public.iam_org_membership",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 250,
+          "table": "public.iam_org_membership",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 266,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 292,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 298,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 304,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 332,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 340,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 351,
+          "table": "crm.sales_order_status_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 365,
+          "table": "crm.sales_preparation_exception",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 389,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 392,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 396,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 448,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 454,
+          "table": "crm.sales_preparation_exception",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 460,
+          "table": "crm.sales_pickup_credential",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 536,
+          "table": "crm.sales_preparation_exception",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 552,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 566,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 572,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 608,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 640,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 646,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 657,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 658,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 671,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 681,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 703,
+          "table": "crm.sales_order_pick_confirmation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 704,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 722,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 723,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 745,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 756,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 51,
+          "value": "@Transactional"
+        },
+        {
+          "line": 59,
+          "value": "@Transactional"
+        },
+        {
+          "line": 69,
+          "value": "@Transactional"
+        },
+        {
+          "line": 100,
+          "value": "@Transactional"
+        },
+        {
+          "line": 114,
+          "value": "@Transactional"
+        },
+        {
+          "line": 137,
+          "value": "@Transactional"
+        },
+        {
+          "line": 162,
+          "value": "@Transactional"
+        },
+        {
+          "line": 198,
+          "value": "@Transactional"
+        },
+        {
+          "line": 206,
+          "value": "@Transactional"
+        },
+        {
+          "line": 272,
+          "value": "@Transactional"
+        },
+        {
+          "line": 311,
+          "value": "@Transactional"
+        },
+        {
+          "line": 377,
+          "value": "@Transactional"
+        },
+        {
+          "line": 407,
+          "value": "@Transactional"
+        },
+        {
+          "line": 469,
+          "value": "@Transactional"
+        },
+        {
+          "line": 510,
+          "value": "@Transactional"
+        },
+        {
+          "line": 698,
+          "value": "@Transactional(readOnly=true)"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 39,
+          "declaration": "private final JdbcTemplate jdbc;"
+        },
+        {
+          "line": 41,
+          "declaration": "private final WarehouseStaffScopeService warehouseScopes;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+      "blob": "ecd54b3a85f59b7cbf0544d12ea7ab10419a68a5",
+      "operationOwnerAnchorCandidates": [
+        "completePickupHandover",
+        "completePickupRecovery",
+        "confirmPickupReverseLine",
+        "issuePickupProof",
+        "previewPickupHandover",
+        "requestReadyPickupChange",
+        "startPickupBuyerChangeRecovery",
+        "startPickupNoShowRecovery"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 100,
+          "table": "crm.sales_order_qr_reference",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 104,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 115,
+          "table": "crm.sales_order_qr_reference",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 139,
+          "table": "crm.sales_order_qr_reference",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 149,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 157,
+          "table": "crm.sales_pickup_credential",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 164,
+          "table": "crm.sales_pickup_credential",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 170,
+          "table": "crm.sales_pickup_credential",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 181,
+          "table": "crm.sales_pickup_credential",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 248,
+          "table": "crm.sales_pickup_handover",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 262,
+          "table": "crm.sales_pickup_handover_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 281,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 282,
+          "table": "crm.sales_order_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 300,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 307,
+          "table": "crm.sales_order_status_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 316,
+          "table": "crm.sales_pickup_handover",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 329,
+          "table": "crm.inv_stock_movement",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 335,
+          "table": "crm.sales_pickup_handover_line",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 341,
+          "table": "crm.sales_pickup_credential",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 399,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 420,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 425,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 428,
+          "table": "crm.sales_pickup_handover",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 438,
+          "table": "crm.sales_pickup_credential",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 448,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 453,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 460,
+          "table": "crm.sales_reverse_pick_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 470,
+          "table": "crm.sales_order",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 477,
+          "table": "crm.sales_order_status_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 488,
+          "table": "crm.sales_preparation_receipt",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 516,
+          "table": "crm.sales_pickup_credential",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 525,
+          "table": "crm.sales_pickup_credential",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 546,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 597,
+          "table": "crm.audit_event",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 95,
+          "value": "@Transactional"
+        },
+        {
+          "line": 111,
+          "value": "@Transactional"
+        },
+        {
+          "line": 122,
+          "value": "@Transactional"
+        },
+        {
+          "line": 133,
+          "value": "@Transactional"
+        },
+        {
+          "line": 202,
+          "value": "@Transactional"
+        },
+        {
+          "line": 226,
+          "value": "@Transactional"
+        },
+        {
+          "line": 357,
+          "value": "@Transactional"
+        },
+        {
+          "line": 365,
+          "value": "@Transactional"
+        },
+        {
+          "line": 375,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 62,
+          "declaration": "private final JdbcTemplate jdbc;"
+        },
+        {
+          "line": 64,
+          "declaration": "private final SalesOrderQrReferenceService orderQr;"
+        },
+        {
+          "line": 65,
+          "declaration": "private final SalesOrderPreparationService preparation;"
+        },
+        {
+          "line": 67,
+          "declaration": "private final WarehouseStaffScopeService scopes;"
+        },
+        {
+          "line": 68,
+          "declaration": "private final OrderInventoryPort inventory;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+      "blob": "f25b3bf8b23841c0d142f471a592d1981c2dcacd",
+      "operationOwnerAnchorCandidates": [
+        "inspectReturn",
+        "postReturn",
+        "receiveReturn"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 54,
+          "table": "crm.sales_return_reception",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 78,
+          "table": "crm.sales_return_reception",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 109,
+          "table": "crm.sales_return_inspection",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 133,
+          "table": "crm.sales_return_posting",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 150,
+          "table": "crm.sales_return_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 151,
+          "table": "crm.inv_stock_reservation",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 153,
+          "table": "crm.sales_pickup_handover_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 168,
+          "table": "crm.sales_return_posting",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 200,
+          "table": "crm.sales_return_request",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 201,
+          "table": "crm.sales_order",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 215,
+          "table": "crm.sales_return_reception",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 223,
+          "table": "crm.sales_return_inspection",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 230,
+          "table": "crm.sales_return_request",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 241,
+          "table": "crm.sales_return_event",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 43,
+          "value": "@Transactional"
+        },
+        {
+          "line": 87,
+          "value": "@Transactional"
+        },
+        {
+          "line": 120,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 30,
+          "declaration": "private final JdbcTemplate jdbc;"
+        },
+        {
+          "line": 32,
+          "declaration": "private final WarehouseStaffScopeService scopes;"
+        },
+        {
+          "line": 33,
+          "declaration": "private final ReturnInventoryPostingPort inventory;"
+        },
+        {
+          "line": 34,
+          "declaration": "private final SalesReturnReceptionProofService proofs;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/inventory/InventoryAuthorizedCommandService.java",
+      "blob": "682cfa2227be98d53125736ad2146969ee7d6810",
+      "operationOwnerAnchorCandidates": [
+        "cancelInventoryStocktake",
+        "correctInventoryStock",
+        "countInventoryStocktakeLine",
+        "postInventoryStocktake",
+        "receiveInventoryStock",
+        "startInventoryStocktake",
+        "transferInventoryStock",
+        "writeOffInventoryStock"
+      ],
+      "sqlLexicalReferences": [],
+      "transactionAnnotationLines": [
+        {
+          "line": 39,
+          "value": "@Transactional"
+        },
+        {
+          "line": 56,
+          "value": "@Transactional"
+        },
+        {
+          "line": 68,
+          "value": "@Transactional"
+        },
+        {
+          "line": 82,
+          "value": "@Transactional"
+        },
+        {
+          "line": 103,
+          "value": "@Transactional"
+        },
+        {
+          "line": 112,
+          "value": "@Transactional"
+        },
+        {
+          "line": 121,
+          "value": "@Transactional"
+        },
+        {
+          "line": 130,
+          "value": "@Transactional"
+        },
+        {
+          "line": 164,
+          "value": "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 21,
+          "declaration": "private final InventoryMovementService movements;"
+        },
+        {
+          "line": 22,
+          "declaration": "private final InventoryTransferService transfers;"
+        },
+        {
+          "line": 23,
+          "declaration": "private final InventoryStocktakeService stocktakes;"
+        },
+        {
+          "line": 24,
+          "declaration": "private final WarehouseStaffScopeService warehouseScopes;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+      "blob": "04d76f37fb6f25c442ce01c06f1a18a0073b4a38",
+      "operationOwnerAnchorCandidates": [],
+      "sqlLexicalReferences": [
+        {
+          "line": 78,
+          "table": "crm.inv_stock_movement",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 86,
+          "table": "crm.inv_stock_movement",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 100,
+          "table": "crm.inv_stock_transfer",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 118,
+          "table": "crm.inv_stock_balance",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 134,
+          "table": "crm.inv_stock_balance",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 138,
+          "table": "crm.inv_stock_movement",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 43,
+          "value": "@Transactional"
+        },
+        {
+          "line": 49,
+          "value": "@Transactional"
+        },
+        {
+          "line": 55,
+          "value": "@Transactional"
+        },
+        {
+          "line": 153,
+          "value": "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 26,
+          "declaration": "private final JdbcTemplate jdbc;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+      "blob": "dfd49093bc218e1ba7759124d8842641a7e91190",
+      "operationOwnerAnchorCandidates": [],
+      "sqlLexicalReferences": [
+        {
+          "line": 43,
+          "table": "crm.inv_stock_transfer",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 53,
+          "table": "crm.inv_stock_movement",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 80,
+          "table": "crm.inv_stock_transfer",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 86,
+          "table": "crm.inv_stock_balance",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 91,
+          "table": "crm.inv_stock_balance",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 104,
+          "table": "crm.inv_stock_balance",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 124,
+          "table": "crm.inv_stock_movement",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 33,
+          "value": "@Transactional(propagation=Propagation.MANDATORY)"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 24,
+          "declaration": "private final JdbcTemplate jdbc;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+      "blob": "fd720a7718c85a60e73311873e56cb8cc203b08c",
+      "operationOwnerAnchorCandidates": [],
+      "sqlLexicalReferences": [
+        {
+          "line": 72,
+          "table": "crm.inv_stocktake",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 78,
+          "table": "crm.inv_stocktake_line",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 107,
+          "table": "crm.inv_stocktake_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 113,
+          "table": "crm.inv_stocktake_line",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 120,
+          "table": "crm.inv_stocktake",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 142,
+          "table": "crm.inv_stocktake_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 173,
+          "table": "crm.inv_stock_balance",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 180,
+          "table": "crm.inv_stock_movement",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 194,
+          "table": "crm.inv_stocktake",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 212,
+          "table": "crm.inv_stocktake",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 225,
+          "table": "crm.inv_stocktake",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 231,
+          "table": "crm.inv_stocktake_line",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 247,
+          "table": "crm.inv_stocktake",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 264,
+          "table": "crm.inv_stock_balance",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 277,
+          "table": "crm.inv_stocktake",
+          "kind": "READ_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 45,
+          "value": "@Transactional(propagation=Propagation.MANDATORY)"
+        },
+        {
+          "line": 97,
+          "value": "@Transactional(propagation=Propagation.MANDATORY)"
+        },
+        {
+          "line": 126,
+          "value": "@Transactional(propagation=Propagation.MANDATORY)"
+        },
+        {
+          "line": 203,
+          "value": "@Transactional(propagation=Propagation.MANDATORY)"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 32,
+          "declaration": "private final JdbcTemplate jdbc;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "operationOwnerAnchorCandidates": [
+        "getRadarManagerTask",
+        "getRadarManagerTaskHistory",
+        "getRadarTaskCrmLink",
+        "listRadarManagerTasks",
+        "radarTaskArchive",
+        "radarTaskBlock",
+        "radarTaskCancel",
+        "radarTaskComplete",
+        "radarTaskDueAt",
+        "radarTaskResume",
+        "radarTaskStart",
+        "taskNativeAssign",
+        "taskNativeCreate",
+        "taskNativeFollowupCreate",
+        "taskNativeGet",
+        "taskNativeHistory",
+        "taskNativeMine",
+        "taskNativeQueue",
+        "taskNativeReconcile",
+        "taskNativeRecoveryAssign",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop",
+        "taskNativeUnavailable"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 41,
+          "table": "public.iam_workspace",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 42,
+          "table": "public.iam_org_membership",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 43,
+          "table": "public.iam_user_account",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 44,
+          "table": "public.iam_tenant_rbac_config",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 49,
+          "table": "public.iam_tenant_user_role",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 50,
+          "table": "public.iam_tenant_role",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 51,
+          "table": "public.iam_tenant_role_permission",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 86,
+          "table": "public.iam_user_account",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 105,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 136,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 150,
+          "table": "crm.task_item",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 163,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 192,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 246,
+          "table": "crm.task_item",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 318,
+          "table": "crm.task_item",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 331,
+          "table": "crm.task_item",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 336,
+          "table": "crm.task_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 367,
+          "table": "crm.task_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 445,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 503,
+          "table": "crm.task_item",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 539,
+          "table": "crm.customer_interaction",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 540,
+          "table": "crm.task_crm_followup",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 579,
+          "table": "crm.task_event",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 715,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 756,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 784,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 808,
+          "table": "crm.task_event",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 827,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 841,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 863,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 863,
+          "table": "crm.task_event",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 883,
+          "table": "crm.task_request_lock",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 892,
+          "table": "crm.task_event",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 920,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 926,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 936,
+          "table": "crm.task_item",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 958,
+          "table": "public.iam_workspace",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 959,
+          "table": "public.iam_org_membership",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 961,
+          "table": "public.iam_user_account",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 972,
+          "table": "crm.task_item",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 990,
+          "table": "crm.task_event",
+          "kind": "INSERT_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 112,
+          "value": "@Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)"
+        },
+        {
+          "line": 121,
+          "value": "@Transactional"
+        },
+        {
+          "line": 197,
+          "value": "@Transactional"
+        },
+        {
+          "line": 203,
+          "value": "@Transactional"
+        },
+        {
+          "line": 262,
+          "value": "@Transactional"
+        },
+        {
+          "line": 268,
+          "value": "@Transactional"
+        },
+        {
+          "line": 275,
+          "value": "@Transactional"
+        },
+        {
+          "line": 285,
+          "value": "@Transactional"
+        },
+        {
+          "line": 387,
+          "value": "@Transactional"
+        },
+        {
+          "line": 394,
+          "value": "@Transactional"
+        },
+        {
+          "line": 462,
+          "value": "@Transactional"
+        },
+        {
+          "line": 469,
+          "value": "@Transactional"
+        },
+        {
+          "line": 475,
+          "value": "@Transactional"
+        },
+        {
+          "line": 518,
+          "value": "@Transactional"
+        },
+        {
+          "line": 531,
+          "value": "@Transactional"
+        },
+        {
+          "line": 590,
+          "value": "@Transactional"
+        },
+        {
+          "line": 595,
+          "value": "@Transactional"
+        },
+        {
+          "line": 600,
+          "value": "@Transactional"
+        },
+        {
+          "line": 605,
+          "value": "@Transactional"
+        },
+        {
+          "line": 610,
+          "value": "@Transactional"
+        },
+        {
+          "line": 615,
+          "value": "@Transactional"
+        },
+        {
+          "line": 620,
+          "value": "@Transactional"
+        },
+        {
+          "line": 625,
+          "value": "@Transactional"
+        },
+        {
+          "line": 630,
+          "value": "@Transactional"
+        },
+        {
+          "line": 635,
+          "value": "@Transactional"
+        },
+        {
+          "line": 689,
+          "value": "@Transactional"
+        },
+        {
+          "line": 705,
+          "value": "@Transactional"
+        },
+        {
+          "line": 710,
+          "value": "@Transactional"
+        },
+        {
+          "line": 731,
+          "value": "@Transactional"
+        },
+        {
+          "line": 737,
+          "value": "@Transactional"
+        },
+        {
+          "line": 743,
+          "value": "@Transactional"
+        },
+        {
+          "line": 776,
+          "value": "@Transactional"
+        },
+        {
+          "line": 795,
+          "value": "@Transactional"
+        },
+        {
+          "line": 823,
+          "value": "@Transactional"
+        },
+        {
+          "line": 833,
+          "value": "@Transactional"
+        },
+        {
+          "line": 852,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 57,
+          "declaration": "private final JdbcTemplate jdbc;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+      "blob": "85e610873e0d2446423939bba88bcf73a51a2130",
+      "operationOwnerAnchorCandidates": [
+        "beginCatalogMedia",
+        "beginFileUploadIntent",
+        "completeNativeUpload",
+        "getStagedFile",
+        "rmBinaryBeginUpload",
+        "rmBinaryPublishImage",
+        "rmBinaryUploadContent"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 62,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 75,
+          "table": "crm.file_object",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 88,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 105,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 150,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 179,
+          "table": "crm.file_object",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 195,
+          "table": "crm.file_object",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 207,
+          "table": "crm.file_object",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 225,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 244,
+          "table": "crm.file_storage",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 249,
+          "table": "crm.file_storage",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 254,
+          "table": "crm.file_object",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 269,
+          "table": "crm.file_object",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 273,
+          "table": "crm.file_storage",
+          "kind": "READ_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 22,
+          "value": "@Transactional"
+        },
+        {
+          "line": 28,
+          "value": "@Transactional"
+        },
+        {
+          "line": 41,
+          "value": "@Transactional"
+        },
+        {
+          "line": 82,
+          "value": "@Transactional"
+        },
+        {
+          "line": 99,
+          "value": "@Transactional"
+        },
+        {
+          "line": 127,
+          "value": "@Transactional"
+        },
+        {
+          "line": 132,
+          "value": "@Transactional"
+        },
+        {
+          "line": 139,
+          "value": "@Transactional"
+        },
+        {
+          "line": 191,
+          "value": "@Transactional"
+        },
+        {
+          "line": 203,
+          "value": "@Transactional"
+        },
+        {
+          "line": 218,
+          "value": "@Transactional"
+        },
+        {
+          "line": 266,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 16,
+          "declaration": "private final JdbcTemplate jdbc;"
+        }
+      ]
+    },
+    {
+      "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+      "blob": "462951978f424184d71118dc4a69362c4f3175cf",
+      "operationOwnerAnchorCandidates": [
+        "attachCustomerFile",
+        "changeAvatar",
+        "detachCustomerFile",
+        "getAvatar",
+        "listCustomerFiles",
+        "readNativeCustomerAttachment",
+        "rmBinaryDownloadAttachment"
+      ],
+      "sqlLexicalReferences": [
+        {
+          "line": 39,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 49,
+          "table": "crm.file_catalog_public_variant",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 54,
+          "table": "crm.file_storage",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 59,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 65,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 72,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 79,
+          "table": "crm.file_attachment",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 91,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 102,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 105,
+          "table": "crm.file_attachment",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 119,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 120,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 165,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 171,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 172,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 174,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 179,
+          "table": "crm.file_catalog_public_variant",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 185,
+          "table": "crm.file_attachment",
+          "kind": "UPDATE_HINT"
+        },
+        {
+          "line": 191,
+          "table": "crm.file_attachment",
+          "kind": "INSERT_HINT"
+        },
+        {
+          "line": 202,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 206,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 207,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 219,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 219,
+          "table": "crm.file_storage",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 241,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 261,
+          "table": "crm.file_attachment",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 262,
+          "table": "crm.file_object",
+          "kind": "READ_HINT"
+        },
+        {
+          "line": 263,
+          "table": "crm.file_storage",
+          "kind": "READ_HINT"
+        }
+      ],
+      "transactionAnnotationLines": [
+        {
+          "line": 29,
+          "value": "@Transactional"
+        },
+        {
+          "line": 86,
+          "value": "@Transactional"
+        },
+        {
+          "line": 111,
+          "value": "@Transactional"
+        },
+        {
+          "line": 142,
+          "value": "@Transactional"
+        },
+        {
+          "line": 152,
+          "value": "@Transactional"
+        },
+        {
+          "line": 230,
+          "value": "@Transactional"
+        },
+        {
+          "line": 236,
+          "value": "@Transactional"
+        },
+        {
+          "line": 248,
+          "value": "@Transactional"
+        }
+      ],
+      "repositoryOrPortFields": [
+        {
+          "line": 20,
+          "declaration": "private final JdbcTemplate jdbc;"
+        },
+        {
+          "line": 22,
+          "declaration": "private final FileOwnerAccessPort owner;"
+        }
+      ]
+    }
+  ],
+  "reverseTables": {
+    "crm.inv_stock_reservation": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 70,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 76,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 106,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 127,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 132,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 163,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 184,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 204,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 127,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 129,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 389,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 392,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 396,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 723,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 745,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 104,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 149,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 281,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 420,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 425,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 151,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_order_pick_confirmation": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 121,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 177,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 167,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 292,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 332,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 640,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 646,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 657,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 703,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_order": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 155,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 215,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 234,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 83,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 125,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 146,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 340,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 566,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 671,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 756,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 300,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 470,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 546,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 201,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_order_line": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 225,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 174,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 658,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 704,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 722,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 282,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_order_status_event": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesInventoryCommandService.java",
+        "line": 249,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 351,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 307,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 477,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.sales_picking_assignment": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 89,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 123,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 146,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 150,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 234,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.sales_reverse_pick_line": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 170,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 266,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 298,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 304,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 448,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 448,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 453,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 460,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.cat_item": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 175,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_workspace": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 247,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 41,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 958,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_org_membership": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 248,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 250,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 42,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 959,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_preparation_exception": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 365,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 454,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 536,
+        "kind": "UPDATE_HINT"
+      }
+    ],
+    "crm.sales_pickup_credential": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 460,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 157,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 164,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 170,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 181,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 341,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 438,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 516,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 525,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_preparation_receipt": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 552,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 572,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 608,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesOrderPreparationService.java",
+        "line": 681,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 399,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 488,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.sales_order_qr_reference": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 100,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 115,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 139,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_pickup_handover": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 248,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 316,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 428,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_pickup_handover_line": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 262,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 335,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 153,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.inv_stock_movement": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 329,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 78,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 86,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 138,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 53,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 124,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 180,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.audit_event": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesPickupHandoverService.java",
+        "line": 597,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.sales_return_reception": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 54,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 78,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 215,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_return_inspection": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 109,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 223,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_return_posting": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 133,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 168,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.sales_return_line": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 150,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.sales_return_request": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 200,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 230,
+        "kind": "UPDATE_HINT"
+      }
+    ],
+    "crm.sales_return_event": [
+      {
+        "path": "src/main/java/kz/rm/sales/SalesReturnPhysicalService.java",
+        "line": 241,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.inv_stock_transfer": [
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 100,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 43,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 80,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.inv_stock_balance": [
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 118,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryMovementService.java",
+        "line": 134,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 86,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 91,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryTransferService.java",
+        "line": 104,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 173,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 264,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.inv_stocktake": [
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 72,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 120,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 194,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 212,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 225,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 247,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 277,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.inv_stocktake_line": [
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 78,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 107,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 113,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 142,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/inventory/InventoryStocktakeService.java",
+        "line": 231,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_user_account": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 43,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 86,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 961,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_tenant_rbac_config": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 44,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_tenant_user_role": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 49,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_tenant_role": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 50,
+        "kind": "READ_HINT"
+      }
+    ],
+    "public.iam_tenant_role_permission": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 51,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.task_item": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 105,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 136,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 150,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 163,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 192,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 246,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 318,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 331,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 445,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 503,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 715,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 756,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 784,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 827,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 841,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 863,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 920,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 926,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 936,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 972,
+        "kind": "UPDATE_HINT"
+      }
+    ],
+    "crm.task_event": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 336,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 367,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 579,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 808,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 863,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 892,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 990,
+        "kind": "INSERT_HINT"
+      }
+    ],
+    "crm.customer_interaction": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 539,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.task_crm_followup": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 540,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.task_request_lock": [
+      {
+        "path": "src/main/java/kz/rm/tasks/TaskService.java",
+        "line": 883,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.file_object": [
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 62,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 75,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 88,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 105,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 150,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 179,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 195,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 207,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 225,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 254,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 269,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 39,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 102,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 120,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 165,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 171,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 207,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 219,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 241,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 262,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.file_storage": [
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 244,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 249,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileMetadataService.java",
+        "line": 273,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 54,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 219,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 263,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.file_catalog_public_variant": [
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 49,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 179,
+        "kind": "READ_HINT"
+      }
+    ],
+    "crm.file_attachment": [
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 59,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 65,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 72,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 79,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 91,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 105,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 119,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 172,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 174,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 185,
+        "kind": "UPDATE_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 191,
+        "kind": "INSERT_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 202,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 206,
+        "kind": "READ_HINT"
+      },
+      {
+        "path": "src/main/java/kz/rm/files/FileAttachmentService.java",
+        "line": 261,
+        "kind": "READ_HINT"
+      }
+    ]
+  }
+}
