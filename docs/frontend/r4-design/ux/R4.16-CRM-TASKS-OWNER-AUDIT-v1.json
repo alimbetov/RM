@@ -1,0 +1,421 @@
+{
+  "schema": "RM-CRM-TASKS-OWNER-AUDIT/1",
+  "baseline": "97c0291f67ead3b9432e433c8aee9c0e2f472edb",
+  "stats": {
+    "operationCandidates": 45,
+    "sourceAnchorCoverage": 45,
+    "independentAccepted": 0,
+    "runtimeAccepted": 0
+  },
+  "operations": [
+    {
+      "operationId": "crmCreatecompanies",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmCreatepersons",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmCustomerGet",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmUpdatecompany",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmUpdateperson",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmArchiveCustomer",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "45–100,317–390,541–570",
+      "summary": "CRM_WRITE mutations; CRM_READ detail with separate PERSON PII checks; active/type/version CAS; archive blocks active contracts. Mutation facade redacts PERSON PII.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmCreateContact",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "102–145,394–400",
+      "summary": "Create active parent and CRM_WRITE; read CRM_PII_READ and active contact/parent; update detailed CAS body remains to be reviewed.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmContactGet",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "102–145,394–400",
+      "summary": "Create active parent and CRM_WRITE; read CRM_PII_READ and active contact/parent; update detailed CAS body remains to be reviewed.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmUpdateContact",
+      "path": "src/main/java/kz/rm/crm/CrmCustomerService.java",
+      "blob": "378132d3037da393cea1bded5351d3dd2408aab7",
+      "lines": "102–145,394–400",
+      "summary": "Create active parent and CRM_WRITE; read CRM_PII_READ and active contact/parent; update detailed CAS body remains to be reviewed.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmCustomerList",
+      "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+      "blob": "7c1058265325d269940f160823580d91365b0d31",
+      "lines": "35–110,212–230",
+      "summary": "Tenant-scoped bounded query; CRM_READ customer list no PERSON name; CRM_PII_READ contacts.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmContactList",
+      "path": "src/main/java/kz/rm/crm/CrmSearchService.java",
+      "blob": "7c1058265325d269940f160823580d91365b0d31",
+      "lines": "35–110,212–230",
+      "summary": "Tenant-scoped bounded query; CRM_READ customer list no PERSON name; CRM_PII_READ contacts.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmContractCreate",
+      "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+      "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+      "lines": "50–115,158–172",
+      "summary": "CRM_WRITE creation/transition; active parent; DRAFT->ACTIVE/CANCELLED; ACTIVE->CLOSED/CANCELLED; expectedVersion; list owner body pending detail review.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmContractChangeStatus",
+      "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+      "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+      "lines": "50–115,158–172",
+      "summary": "CRM_WRITE creation/transition; active parent; DRAFT->ACTIVE/CANCELLED; ACTIVE->CLOSED/CANCELLED; expectedVersion; list owner body pending detail review.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmContractList",
+      "path": "src/main/java/kz/rm/crm/CrmContractService.java",
+      "blob": "0c5d4f6f45fffa556ee9c4547f8635040160de0b",
+      "lines": "50–115,158–172",
+      "summary": "CRM_WRITE creation/transition; active parent; DRAFT->ACTIVE/CANCELLED; ACTIVE->CLOSED/CANCELLED; expectedVersion; list owner body pending detail review.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionAssign",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionComplete",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionCreate",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionGet",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionHistory",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionList",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionNextAction",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmInteractionCancel",
+      "path": "src/main/java/kz/rm/crm/CrmInteractionService.java",
+      "blob": "88a223bbca82cfa2712c84bd7f8f77b1844c2849",
+      "lines": "49–208",
+      "summary": "CRM_READ reads, CRM_WRITE mutation; create request fingerprint, responsibility scope; OPEN/CAS transitions, cancellation emits review intent.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmCurrentLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmOwnLinks",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmProposeLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmconfirmLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmAdjudicateLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmLinkHistory",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmdisputeLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmrevokeLink",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "crmBuyerOrders",
+      "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+      "blob": "9bbcb630710f837d960d488f4d3d65f5fd2ea",
+      "lines": "54–138,178–234,254–350",
+      "summary": "Buyer self consent and version, existing seller order required for confirmation (SQL does not filter order state), independent dispute reviewer; CRM_READ+SALES_ORDER_READ history rechecks confirmed mapping and active customer/buyer.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "radarTaskComplete",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "radarTaskDueAt",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "radarTaskStart",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeAssign",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeCreate",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeHistory",
+      "path": "src/main/java/kz/rm/tasks/TaskService.java",
+      "blob": "4f2d8ab8fad3f7f82ff887a31d6c612fe295f29e",
+      "lines": "89–145,207–265,289–305,575–711",
+      "summary": "Fresh actor/recipient grants; ordinary assignment OPEN/BLOCKED/QUEUED; execute current assignee only; START OPEN->IN_PROGRESS, COMPLETE IN_PROGRESS->COMPLETED. Reschedule/history full body pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeFollowupCreate",
+      "path": "src/main/java/kz/rm/tasks/TaskCrmFollowupService.java",
+      "blob": "572951476df78ea69cb3f886b641055f3a79c9bb",
+      "lines": "43–94",
+      "summary": "CRM_READ plus creation scope; new link OPEN interaction and ACTIVE customer; exact prior replay rechecks authority.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeReconcile",
+      "path": "src/main/java/kz/rm/tasks/TaskCrmReconciliationService.java",
+      "blob": "1f4b9a17fdb1a9dc21adfe9e67635709b854c5da",
+      "lines": "37–41,103–107",
+      "summary": "Delegates cancelForSource; TASK_MANAGE and CRM_READ; full transitive source race review pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryAssign",
+      "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+      "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+      "lines": "36–55",
+      "summary": "Controller/participant fencing only; owner recovery details pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryRequeue",
+      "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+      "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+      "lines": "36–55",
+      "summary": "Controller/participant fencing only; owner recovery details pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "taskNativeRecoveryStop",
+      "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+      "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+      "lines": "36–55",
+      "summary": "Controller/participant fencing only; owner recovery details pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createSellerManualOrder",
+      "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+      "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+      "lines": "37–73",
+      "summary": "Controller delegation only; cross-domain archive/history owner semantics pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getSellerOrder",
+      "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+      "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+      "lines": "37–73",
+      "summary": "Controller delegation only; cross-domain archive/history owner semantics pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getSellerOrderEvents",
+      "path": "src/main/java/kz/rm/sales/SalesOrderController.java",
+      "blob": "32636504ca6d7526c1676c5e3ea41a4289b74c3a",
+      "lines": "37–73",
+      "summary": "Controller delegation only; cross-domain archive/history owner semantics pending.",
+      "status": "PARTIAL_STATIC_REVIEW",
+      "admission": "HOLD"
+    }
+  ],
+  "limitations": [
+    "Grouped source anchors, not full per-operation transitive proof. Some ranges refer to earlier reviewed source at unchanged blobs; detailed body closure remains open.",
+    "No evidence promotion; all actions HOLD."
+  ]
+}
