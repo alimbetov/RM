@@ -1,0 +1,2432 @@
+{
+  "schema": "RM-CROSS-DOMAIN-PERMISSION-CANDIDATES/1",
+  "baseline": "d88bd36b4d1978ad33f4007704649ec9b49b8868",
+  "sourceBlob": "d6377ebdc4b2d3093dab7554b557fbbe403d4777",
+  "stats": {
+    "total": 135,
+    "accepted": 0
+  },
+  "limitations": [
+    "Projection of existing authored permission candidates, not fresh individual owner proof. Empty enum list never grants access; buyer, public, OIDC and object ownership boundaries require independent review.",
+    "Strict runtime profile not verified."
+  ],
+  "operations": [
+    {
+      "operationId": "readPublicImage",
+      "route": "GET /api/v1/public/storefront/images/{publicRef}",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": "Anonymous live publication predicates, not unrestricted access",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readPublicOffer",
+      "route": "GET /api/v1/public/storefront/offers/{publicRef}",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": "Anonymous live publication predicates, not unrestricted access",
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchCatalogGroups",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogGroupService.java",
+        "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "25–225",
+        "Method/predicate scan; full transitive review pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getCatalogGroupAssignment",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogGroupService.java",
+        "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "25–225",
+        "Method/predicate scan; full transitive review pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getCatalogGroupRevision",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/groups/{groupId}",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogGroupService.java",
+        "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "25–225",
+        "Method/predicate scan; full transitive review pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchCatalogItems",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getCatalogItem",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getCatalogHistory",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/history",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getCatalogPrices",
+      "route": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "actorRequiredAllCandidates": [
+        "CATALOG_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listPackagingCatalogHeads",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readPackagingCatalogHead",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "discoverTenantStorefront",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontManagementService.java",
+        "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "37–108",
+        "Lifecycle reviewed"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchTenantStorefrontOffers",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readTenantStorefrontOffer",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readTenantStorefrontCommercialContext",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readTenantStorefrontPriceHistory",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price-history",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "reprintStorefrontQr",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readStorefrontQrStatus",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/status",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readTenantStorefront",
+      "route": "GET /api/v1/tenants/{tenantId}/storefront/{storefrontId}",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontManagementService.java",
+        "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "37–108",
+        "Lifecycle reviewed"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "appendCatalogGroup",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/groups",
+      "actorRequiredAllCandidates": [
+        "CATALOG_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogGroupService.java",
+        "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "25–225",
+        "Method/predicate scan; full transitive review pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createCatalogItem",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items",
+      "actorRequiredAllCandidates": [
+        "CATALOG_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "archiveCatalogItem",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/archive",
+      "actorRequiredAllCandidates": [
+        "CATALOG_PUBLISH"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "addCatalogPrice",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/prices",
+      "actorRequiredAllCandidates": [
+        "CATALOG_PRICE_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "publishCatalogItem",
+      "route": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/publish",
+      "actorRequiredAllCandidates": [
+        "CATALOG_PUBLISH"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "deactivatePackagingCatalogVersion",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}/deactivate",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createTenantStorefront",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontManagementService.java",
+        "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "37–108",
+        "Lifecycle reviewed"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createTenantStorefrontOffer",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "approveTenantStorefrontKzt",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/approve-kzt",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "hideTenantStorefrontOffer",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/hide",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "pauseTenantStorefrontOffer",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/pause",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "publishTenantStorefrontOffer",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/publish",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_PUBLISH"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "issueStorefrontQr",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "reissueStorefrontQr",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/reissue",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "revokeStorefrontQr",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/qr/revoke",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "pauseTenantStorefront",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/pause",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_PUBLISH"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontManagementService.java",
+        "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "37–108",
+        "Lifecycle reviewed"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "publishTenantStorefront",
+      "route": "POST /api/v1/tenants/{tenantId}/storefront/{storefrontId}/publish",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_PUBLISH"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontManagementService.java",
+        "592dd83f0f26f8567cc37a450ec48d9c981c88dd",
+        "37–108",
+        "Lifecycle reviewed"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "assignCatalogGroup",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/groups/items/{itemId}/assignment",
+      "actorRequiredAllCandidates": [
+        "CATALOG_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogGroupService.java",
+        "0da59b03a9284288be766f71fe70e3c9b5aa2c03",
+        "25–225",
+        "Method/predicate scan; full transitive review pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "updateCatalogModel",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/model",
+      "actorRequiredAllCandidates": [
+        "CATALOG_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "translateCatalogItem",
+      "route": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/translation",
+      "actorRequiredAllCandidates": [
+        "CATALOG_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "catalog/CatalogItemService.java",
+        "8a4e8e73b7fa67876e277a2115de2a8a90974116",
+        "48–170",
+        "Mutations reviewed; query service pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "publishPackagingCatalogVersion",
+      "route": "PUT /api/v1/tenants/{tenantId}/sales/packaging-catalog/{code}",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "confirmTenantStorefrontCommercialContext",
+      "route": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/commercial-context",
+      "actorRequiredAllCandidates": [
+        "TENANT_RBAC_MANAGE",
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "updateTenantStorefrontPrice",
+      "route": "PUT /api/v1/tenants/{tenantId}/storefront/offers/{offerId}/price",
+      "actorRequiredAllCandidates": [
+        "STOREFRONT_OFFER_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/commerce/catalog-storefront-owner-policy-r2b4a.json",
+      "ownerGroupCandidate": [
+        "storefront/StorefrontOfferService.java",
+        "b63b01e417e75bd1f0a243cde42f878aa93d7535",
+        "65–160,340–385",
+        "Offer mutation review; QR separate owner"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readBuyerOrderByQr",
+      "route": "GET /api/v1/buyer/orders/by-qr/{publicRef}",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listBuyerOrderPackaging",
+      "route": "GET /api/v1/buyer/orders/{publicRef}/packaging",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listBuyerReturns",
+      "route": "GET /api/v1/buyer/returns",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readBuyerOrderQr",
+      "route": "GET /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readBuyerReturn",
+      "route": "GET /api/v1/buyer/tenants/{tenantId}/returns/{returnId}",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmIntWarehouseItem",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "ORGANIZATION_LOCATION_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "always",
+          "predicate": "Fresh warehouse assignment before projection"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmIntHistoricalSummary",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/historical-summary",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "ORGANIZATION_LOCATION_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "always",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmIntMovementSummary",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/movement-summary",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "ORGANIZATION_LOCATION_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "always",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmIntReservationSummary",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/items/{itemId}/reservation-summary",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "ORGANIZATION_LOCATION_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "always",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmIntWarehouseOverview",
+      "route": "GET /api/v1/tenants/{tenantId}/intelligence/warehouses/{warehouseId}/overview",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "ORGANIZATION_LOCATION_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "always",
+          "predicate": "Fresh warehouse assignment before projection"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchInventoryStockMovements",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/movements",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchInventoryStockPositions",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/positions",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryStockPosition",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/positions/{locationId}/{itemId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryReceipts",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/receipts",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryReceipt",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/receipts/{receiptId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "scanInventoryReconciliationPositions",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "inspectInventoryReconciliationPosition",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/positions/{locationId}/{itemId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryReconciliationRuns",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryReconciliationRun",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryReconciliationFindings",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/findings",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryReservations",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reservations",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryReservation",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryReservationEvents",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/reservations/{reservationId}/events",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmInventoryOperationalSettings",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/settings",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_SETTINGS_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryStocktakes",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryStocktake",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listInventoryTransfers",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/transfers",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getInventoryTransfer",
+      "route": "GET /api/v1/tenants/{tenantId}/inventory/transfers/{transferId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "searchSellerOrders",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders",
+      "actorRequiredAllCandidates": [
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readSellerOrderByQr",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/by-qr/{publicRef}",
+      "actorRequiredAllCandidates": [
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getSellerOrder",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}",
+      "actorRequiredAllCandidates": [
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "getSellerOrderEvents",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/events",
+      "actorRequiredAllCandidates": [
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listSellerOrderPackaging",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "reprintSellerOrderQr",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/orders/{orderId}/qr",
+      "actorRequiredAllCandidates": [
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listSellerPriceProposals",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/price-proposals",
+      "actorRequiredAllCandidates": [
+        "SALES_PROPOSAL_RESPOND"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "sellerProposalDetail",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}",
+      "actorRequiredAllCandidates": [
+        "SALES_PROPOSAL_RESPOND"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listSellerReturns",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/returns",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_REVIEW"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readSellerReturn",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/returns/{returnId}",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_REVIEW"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "pickingProgress",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "currentPickingException",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/current",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "pickingQueue",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/queue",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "pickingResponsibility",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/picking/responsibility",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "listWarehouseReturns",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "warehouse read",
+          "predicate": "Warehouse assignment; exact overload and visibility review remains"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "readWarehouseReturn",
+      "route": "GET /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "warehouse read",
+          "predicate": "Warehouse assignment; exact overload and visibility review remains"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "issuePickupProof",
+      "route": "POST /api/v1/buyer/orders/by-qr/{publicRef}/pickup-proof",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "requestReadyPickupChange",
+      "route": "POST /api/v1/buyer/orders/by-qr/{publicRef}/request-change",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createBuyerReturn",
+      "route": "POST /api/v1/buyer/orders/by-qr/{publicRef}/returns",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "decideOrderPackaging",
+      "route": "POST /api/v1/buyer/orders/{publicRef}/packaging/{serviceLineId}/decision",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rotateBuyerOrderQr",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/orders/{orderId}/qr/rotate",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "issueReturnReceptionProof",
+      "route": "POST /api/v1/buyer/tenants/{tenantId}/returns/{returnId}/reception-proof",
+      "actorRequiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "NO_ENUM_CANDIDATE_NOT_PUBLIC",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmOidcSellerConfirm",
+      "route": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/confirm",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RESERVE",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmOidcSellerFulfill",
+      "route": "POST /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/fulfill",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_FULFILL",
+        "SALES_ORDER_FULFILL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "correctInventoryStock",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/corrections",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to requested warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "receiveInventoryStock",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/receipts",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RECEIVE"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to requested warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startInventoryReconciliationRun",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "advanceInventoryReconciliationRun",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/advance",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "failInventoryReconciliationRun",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/reconciliation/runs/{runId}/fail",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmInitializeInventorySettings",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/settings/initialize",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_SETTINGS_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startInventoryStocktake",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to requested warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "cancelInventoryStocktake",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/cancel",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to server-resolved stocktake warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "postInventoryStocktake",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/post",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to server-resolved stocktake warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "transferInventoryStock",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/transfers",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Both warehouse assignments; stable UUID lock order"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "writeOffInventoryStock",
+      "route": "POST /api/v1/tenants/{tenantId}/inventory/write-offs",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to requested warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": [
+        "inventory/InventoryAuthorizedCommandService.java",
+        "682cfa2227be98d53125736ad2146969ee7d6810",
+        "32–151",
+        "Mutation admission reviewed; underlying movement/query pending"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "createSellerManualOrder",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders",
+      "actorRequiredAllCandidates": [
+        "CRM_PII_READ",
+        "SALES_ORDER_CREATE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "cancelSellerOrder",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/cancel",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode && active reservations exist",
+          "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "confirmSellerOrder",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/confirm",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RESERVE",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "fulfillSellerOrder",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/fulfill",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_FULFILL",
+        "SALES_ORDER_FULFILL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Warehouse assignment (confirm request location; cancel/fulfill stock warehouse)"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": [
+        "sales/SalesInventoryCommandService.java",
+        "7b39eb2016c011c0c6490d73893443711d7ea13d",
+        "59–210",
+        "Predicate scan; read/manual owners separate"
+      ],
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "offerOrderPackaging",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/orders/{orderId}/packaging",
+      "actorRequiredAllCandidates": [
+        "SALES_PACKAGING_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "sellerRespond",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/price-proposals/{proposalId}/respond",
+      "actorRequiredAllCandidates": [
+        "SALES_PROPOSAL_RESPOND"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-owner-policy-r2d1b.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "approveReturn",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/approve",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_REVIEW"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rejectReturn",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/reject",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_REVIEW"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startReturnReview",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/returns/{returnId}/review",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_REVIEW"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "completePickupHandover",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/complete",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_FULFILL",
+        "SALES_ORDER_FULFILL"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "previewPickupHandover",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/handover/preview",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "reportPickingException",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "declinePickingBuyerChange",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/decline-buyer-change",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "confirmPickingRepack",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/repack/{lineId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "resolvePickingPhysical",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/resolve-physical",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "restartPicking",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/exceptions/{incidentId}/restart",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "confirmPickedLine",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/lines/{lineId}/confirm",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "markPickingReady",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/ready",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startPicking",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/start",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_STOCK_READ",
+        "SALES_ORDER_CONFIRM"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startPickupBuyerChangeRecovery",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/buyer-change",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "completePickupRecovery",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/complete",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "confirmPickupReverseLine",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/lines/{lineId}/reverse",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "startPickupNoShowRecovery",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/pickup-recovery/no-show",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "inspectReturn",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/inspect",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_INSPECT"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "postReturn",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/post",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_POST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "resolveReturnQuarantine",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/quarantine/resolve",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_POST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        },
+        {
+          "when": "action == RESTOCK",
+          "requiredAllCandidates": [
+            "INVENTORY_RECEIVE"
+          ]
+        },
+        {
+          "when": "action != RESTOCK",
+          "requiredAllCandidates": [
+            "INVENTORY_ADJUST"
+          ]
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "receiveReturn",
+      "route": "POST /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/returns/{returnId}/receive",
+      "actorRequiredAllCandidates": [
+        "SALES_RETURN_RECEIVE"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "staff operation",
+          "predicate": "Fresh warehouse assignment"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "rmApproveInventoryCostPolicy",
+      "route": "PUT /api/v1/tenants/{tenantId}/inventory/settings/cost-policy",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_SETTINGS_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "countInventoryStocktakeLine",
+      "route": "PUT /api/v1/tenants/{tenantId}/inventory/stocktakes/{stocktakeId}/lines/{itemId}",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_ADJUST"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "strictMvpServiceMode",
+          "predicate": "Assignment to server-resolved stocktake warehouse"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/inventory-owner-policy-r2d1a.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    },
+    {
+      "operationId": "assignPicker",
+      "route": "PUT /api/v1/tenants/{tenantId}/sales/warehouses/{warehouseId}/orders/{orderId}/picking/assignee",
+      "actorRequiredAllCandidates": [
+        "INVENTORY_RELEASE",
+        "SALES_ORDER_CANCEL"
+      ],
+      "conditionalPredicates": [
+        {
+          "when": "target recipient",
+          "subject": "recipient",
+          "requiredAllCandidates": [
+            "SALES_ORDER_CONFIRM",
+            "INVENTORY_STOCK_READ"
+          ],
+          "predicate": "Independent recipient authorization and warehouse assignment; not actor permissions"
+        }
+      ],
+      "roleCandidates": [],
+      "enumDisposition": "HAS_ENUM_CANDIDATE",
+      "sourceReview": "review/global/sales-recovery-owner-policy-r2d1c.json",
+      "ownerGroupCandidate": null,
+      "publicBoundary": null,
+      "admission": "HOLD"
+    }
+  ]
+}
