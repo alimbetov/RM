@@ -1,0 +1,6 @@
+# React implementation readiness gate
+Baseline f963386b844001debaf8d124b52090601e524c24. 223 individual dispositions, 934 selected field bindings. 44 explicit selectors reviewed (42 source paths, 2 discovery gaps); all effective scope/label/identity reviews OPEN. 59 mandatory BSR author design reviews; 0 accepted. Browser run 48815142730 for f963386b844001debaf8d124b52090601e524c24 observed QUEUED, no artifacts. FAS 106 unchanged, Feature Freeze / Production HOLD.
+
+Admission criteria per vertical slice: exact route/operation/schema and actual DTO parity; complete control and selector mapping incl permission to query source; reviewed owner lifecycle, actor and conditional recipient grants; accepted BSR semantic review and applicable runtime evidence; responsive browser evidence and accessibility; recovery, no cross-tenant cache; no new API without product decision. For foundation-only React work a separate approved non-live implementation scope is required. No live action enabled by this package.
+
+Next: independent owner source review of critical commands, selector gaps, actual browser artifact verification, per-slice semantic qualification. Existing offline simulation remains non-normative.
