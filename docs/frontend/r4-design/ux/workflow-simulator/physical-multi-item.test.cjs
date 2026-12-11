@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {initial,orderCommand,physicalCommand}=require('./warehouse-engine.js');
 const base={tenant:'DEMO',granted:true,scopes:['A','B'],warehouse:'A',orderId:'order-physical'};
 const reserve=()=>orderCommand(initial(),{...base,action:'reserve',key:'order-physical-reserve',mode:'PHYSICAL',lines:[{item:'X',qty:3},{item:'Y',qty:2}]}).state;
-const cmd=(action,extra={})=>({...base,action,key:'physical-'+action+(extra.item?'-'+extra.item.toLowerCase():''),...extra});
+const cmd=(action,extra={})=>({...base,action,key:'physical-'+action.toLowerCase()+(extra.item?'-'+extra.item.toLowerCase():''),...extra});
 function run(s,c,code='POSTED'){const before=JSON.stringify(s),r=physicalCommand(s,c);assert.equal(r.code,code);assert.equal(JSON.stringify(s),before);if(code!=='POSTED')assert.equal(r.state,s);for(const items of Object.values(r.state.positions))for(const [on,res] of Object.values(items))assert(on>=res&&res>=0);return r.state}
 const go=(s,a,e={})=>run(s,cmd(a,e));
 const picking=()=>go(reserve(),'start');
