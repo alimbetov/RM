@@ -147,3 +147,52 @@ class TechnicalInventoryCombinedAllProfileTest extends TechnicalInventoryProfile
     @Override String contextName(){return "combined-all";}
     @Override int expectedRoutes(){return 391;}
 }
+
+// Standalone structural counterparts of the three existing business qualification contexts.
+@EnabledIfSystemProperty(named="rm.inventory.profiles",matches="true")
+@SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=true",
+    "rm.security.oidc.enabled=false",
+    "rm.security.binary.qualification-enabled=false",
+    "rm.security.public-storefront.qualification-enabled=true",
+    "rm.security.public-communications.qualification-enabled=false",
+    "rm.security.native.management-http-qualification-enabled=false",
+    "rm.reporting.management.qualification-enabled=false",
+    "rm.evt.management.qualification-enabled=false"
+})
+class TechnicalInventoryNativeStorefrontProfileTest extends TechnicalInventoryProfileTestBase {
+    @Override String contextName(){return "native-storefront";}
+    @Override int expectedRoutes(){return 364;}
+}
+
+@EnabledIfSystemProperty(named="rm.inventory.profiles",matches="true")
+@SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=true",
+    "rm.security.oidc.enabled=false",
+    "rm.security.binary.qualification-enabled=false",
+    "rm.security.public-storefront.qualification-enabled=true",
+    "rm.security.public-communications.qualification-enabled=false",
+    "rm.security.native.management-http-qualification-enabled=true",
+    "rm.reporting.management.qualification-enabled=true",
+    "rm.evt.management.qualification-enabled=false"
+})
+class TechnicalInventoryNativeReportManagementProfileTest extends TechnicalInventoryProfileTestBase {
+    @Override String contextName(){return "native-report-management";}
+    @Override int expectedRoutes(){return 369;}
+}
+
+@EnabledIfSystemProperty(named="rm.inventory.profiles",matches="true")
+@SpringBootTest(properties={
+    "rm.security.native.qualification-enabled=false",
+    "rm.security.oidc.enabled=true",
+    "rm.security.binary.qualification-enabled=false",
+    "rm.security.public-storefront.qualification-enabled=false",
+    "rm.security.public-communications.qualification-enabled=false",
+    "rm.security.native.management-http-qualification-enabled=false",
+    "rm.reporting.management.qualification-enabled=false",
+    "rm.evt.management.qualification-enabled=false"
+})
+class TechnicalInventoryOidcCommercialProfileTest extends TechnicalInventoryProfileTestBase {
+    @Override String contextName(){return "oidc-commercial";}
+    @Override int expectedRoutes(){return 6;}
+}
