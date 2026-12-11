@@ -38,6 +38,13 @@ function runTests(engine){
  check("write-off no restock",()=>{const s=apply(inspected("WRITE_OFF"),"post");assert(s.onHand===7&&s.disposed===1)});
  check("quarantine then restock",()=>{const q=apply(inspected("QUARANTINE"),"post");assert(q.onHand===7&&q.quarantined===1);const s=apply(q,"resolve",{choice:"RESTOCK"});assert(s.onHand===8&&s.quarantined===0);denial(s,"resolve",{choice:"RESTOCK"},"QUARANTINE_STATE_OR_CHOICE")});
  check("quarantine then dispose",()=>{const s=apply(apply(inspected("QUARANTINE"),"post"),"resolve",{choice:"DISPOSE"});assert(s.onHand===7&&s.disposed===1&&s.quarantined===0)});
+ check("no-show preserves stock and revokes proof",()=>{const s=apply(chain(ready(),["proof","preview"]),"noShow");assert(s.order==="REVERSE_PICK_PENDING"&&s.reserved===3&&s.onHand===10&&s.proof===0&&s.preview===0);denial(s,"handover",{choice:"CONFIRM"},"FRESH_PREVIEW_AND_CONFIRM_REQUIRED")});
+ check("reverse complete requires physical confirmation",()=>denial(apply(ready(),"noShow"),"reverseComplete",{},"REVERSE_PICK_INCOMPLETE"));
+ check("reverse line does not release stock",()=>{const s=chain(ready(),["noShow","reverseLine"]);assert(s.onHand===10&&s.reserved===3&&s.fulfilled===0);denial(s,"reverseLine",{},"REVERSE_PICK_LINE_STATE")});
+ check("no-show recovery releases exactly once",()=>{const s=chain(ready(),["noShow","reverseLine","reverseComplete"]);assert(s.onHand===10&&s.reserved===0&&s.fulfilled===0&&s.order==="CANCELLED");denial(s,"reverseComplete",{},"REVERSE_PICK_INCOMPLETE")});
+ check("no-show after handover denied",()=>denial(sold(),"noShow",{},"REVERSE_PICK_STATE_INVALID"));
+ check("reverse scope denied without effect",()=>denial(apply(ready(),"noShow"),"reverseLine",{granted:false},"DENIED"));
+ check("reverse exact replay no effect",()=>{const s=chain(ready(),["noShow","reverseLine"]),c=command(s,"reverseComplete"),r=engine.execute(s,c);assert(r.changed&&r.state.reserved===0);const rr=engine.execute(r.state,c);assert(!rr.changed&&rr.code==="EXACT_REPLAY_NO_EFFECT"&&rr.state.onHand===10)});
  return tests;
 }
 const results=runTests(engine);for(const t of results)console.log((t.pass?'PASS ':'FAIL ')+t.name+(t.error?' '+t.error:''));if(results.some(t=>!t.pass))process.exitCode=1;

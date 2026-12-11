@@ -63,3 +63,6 @@ Baseline f963386b844001debaf8d124b52090601e524c24. [Selector matrix](../frontend
 
 ## 15. UX-R4.11 direct owner source review
 [13 critical operations / 13 action records](../frontend/r4-design/ux/R4.11-OWNER-REVIEW.md) and [V3 admission registry](../frontend/r4-design/ux/action-admission-v3.json). Source SHA and line ranges pinned. Five source/simulation or candidate-policy distinctions; conditional quarantine permissions, preview UX vs server, actual reception version delta, cancel/confirm retry differences. Transitive permission/config/runtime review OPEN, no live action or FAS promotion. 
+
+## 16. UX-R6.4 recovery simulation increment
+Workflow Lab 27 → 30 operation anchors; no-show start, reverse line, recovery complete. Reserve held through physical reversal, released only at completion, proof invalidated, no stock debit. 26 historical pure JS PASS; 33 authored tests after expansion, actual successor Node/browser execution OPEN. [Expansion evidence](../frontend/r4-design/ux/workflow-simulator/expansion-evidence-v2.json). No runtime or FAS qualification.
