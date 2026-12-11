@@ -1,0 +1,1981 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-ADAPTER-REVIEW/1",
+  "sourceSha": "5eb127a4bd8b3c10f5fbebc14a7684134a7b8fbe",
+  "scope": "R2C.2 — Tasks and Files (including Radar read model)",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "counts": {
+    "controllers": 10,
+    "operations": 56,
+    "withInjectedCalls": 56,
+    "withAction": 56,
+    "withBsr": 20
+  },
+  "limitations": [
+    "Pinned controller blob and historical mapped handler; lexical injected call hints, not Java AST or transitive proof; page/action/BSR historical; no FAS or frontend promotion"
+  ],
+  "findings": [],
+  "operations": [
+    {
+      "key": "DELETE /api/v1/binary/tenants/{tenantId}/catalog/public-images/{publicRef}",
+      "operationId": "rmBinaryRevokeImage",
+      "controller": "kz.rm.files.FileBinaryController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 83,
+        "endLine": 86
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#revoke"
+      ],
+      "transport": "OIDC_BINARY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.rmBinaryRevokeImage",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}",
+      "operationId": "detachCustomerFile",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "detach",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 90,
+        "endLine": 92
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesAttachments#detachCustomer",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CRM-P13",
+        "FIL-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "CRM-P13.detachCustomerFile",
+          "pageId": "CRM-P13",
+          "enabled": false
+        },
+        {
+          "actionId": "FIL-P06.detachCustomerFile",
+          "pageId": "FIL-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/binary/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
+      "operationId": "rmBinaryDownloadAttachment",
+      "controller": "kz.rm.files.FileBinaryController",
+      "handler": "download",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 65,
+        "endLine": 72
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesBinaryReads#readCustomerAttachmentForHttp"
+      ],
+      "transport": "OIDC_BINARY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P06.rmBinaryDownloadAttachment",
+          "pageId": "FIL-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery",
+      "operationId": "getCatalogGallery",
+      "controller": "kz.rm.files.CatalogGalleryController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 32,
+        "endLine": 34
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#gallery"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.getCatalogGallery",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-QR-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/pending-reconciliation",
+      "operationId": "taskNativePending",
+      "controller": "kz.rm.tasks.TaskCrmController",
+      "handler": "pending",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCrmReconciliationService#pendingPage"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P11.taskNativePending",
+          "pageId": "TSK-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
+      "operationId": "getAvatar",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "avatar",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 63,
+        "endLine": 68
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesAttachments#avatar",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P05.getAvatar",
+          "pageId": "FIL-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/customer-attachments/{attachmentId}/content",
+      "operationId": "readNativeCustomerAttachment",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "customer",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "NativeBinaryReads#customer"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CRM-P13",
+        "FIL-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "CRM-P13.readNativeCustomerAttachment",
+          "pageId": "CRM-P13",
+          "enabled": false
+        },
+        {
+          "actionId": "FIL-P06.readNativeCustomerAttachment",
+          "pageId": "FIL-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01",
+        "CORE-XD-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/customers/{customerId}/attachments",
+      "operationId": "listCustomerFiles",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 84,
+        "endLine": 86
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesAttachments#listCustomer",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CRM-P13",
+        "FIL-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "CRM-P13.listCustomerFiles",
+          "pageId": "CRM-P13",
+          "enabled": false
+        },
+        {
+          "actionId": "FIL-P06.listCustomerFiles",
+          "pageId": "FIL-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media",
+      "operationId": "searchEnterpriseMedia",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "search",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 33,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "EnterpriseMediaLibrary#search",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P01.searchEnterpriseMedia",
+          "pageId": "FIL-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media/{fileId}/content",
+      "operationId": "readEnterpriseMedia",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "content",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeBinaryReads#media"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P02.readEnterpriseMedia",
+          "pageId": "FIL-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/media/{fileId}/references",
+      "operationId": "inspectMediaReferences",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "references",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "directInjectedCalls": [
+        "MediaFileLifecycle#inspect"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P02.inspectMediaReferences",
+          "pageId": "FIL-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}",
+      "operationId": "getStagedFile",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "staged",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesQueries#ownStaged",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P02.getStagedFile",
+          "pageId": "FIL-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/responsibility/tasks",
+      "operationId": "taskNativeUnavailable",
+      "controller": "kz.rm.tasks.TaskResponsibilityController",
+      "handler": "unavailable",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 29,
+        "endLine": 34
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#ownerUnavailableAssigneeTasks"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P12.taskNativeUnavailable",
+          "pageId": "TSK-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/radar/reports",
+      "operationId": "listReportReadySignals",
+      "controller": "kz.rm.files.NativeReportController",
+      "handler": "readyReports",
+      "source": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 62,
+        "endLine": 67
+      },
+      "directInjectedCalls": [
+        "ReportReadySignalProvider#listNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RPT-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "RPT-P04.listReportReadySignals",
+          "pageId": "RPT-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports",
+      "operationId": "listPublishedReports",
+      "controller": "kz.rm.files.NativeReportController",
+      "handler": "reports",
+      "source": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 41,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "PublishedReportAccess#listNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RPT-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "RPT-P01.listPublishedReports",
+          "pageId": "RPT-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/{instanceId}",
+      "operationId": "getPublishedReport",
+      "controller": "kz.rm.files.NativeReportController",
+      "handler": "report",
+      "source": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 49,
+        "endLine": 52
+      },
+      "directInjectedCalls": [
+        "PublishedReportAccess#detailNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RPT-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "RPT-P02.getPublishedReport",
+          "pageId": "RPT-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/reports/{instanceId}/content",
+      "operationId": "downloadPublishedReport",
+      "controller": "kz.rm.files.NativeReportController",
+      "handler": "content",
+      "source": {
+        "path": "src/main/java/kz/rm/files/NativeReportController.java",
+        "blob": "553aedb1a24d52303a40a8496a3022b0f3f1a0b1",
+        "startLine": 54,
+        "endLine": 60
+      },
+      "directInjectedCalls": [
+        "PublishedReportAccess#downloadNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RPT-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "RPT-P03.downloadPublishedReport",
+          "pageId": "RPT-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks",
+      "operationId": "taskNativeMine",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "mine",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#listMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P01",
+        "TSK-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P01.taskNativeMine",
+          "pageId": "TSK-P01",
+          "enabled": false
+        },
+        {
+          "actionId": "TSK-P02.taskNativeMine",
+          "pageId": "TSK-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}",
+      "operationId": "taskNativeGet",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#getMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P04.taskNativeGet",
+          "pageId": "TSK-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/crm-link",
+      "operationId": "getRadarTaskCrmLink",
+      "controller": "kz.rm.tasks.TaskReadModelController",
+      "handler": "link",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCrmFollowupService#getMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P04.getRadarTaskCrmLink",
+          "pageId": "TSK-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/history",
+      "operationId": "taskNativeHistory",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "history",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#historyMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P09.taskNativeHistory",
+          "pageId": "TSK-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/{taskId}/timing",
+      "operationId": "TaskReadModelController_timing_get__api_v1_tenants_tenantId_tasks_taskId_timing",
+      "controller": "kz.rm.tasks.TaskReadModelController",
+      "handler": "timing",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskTimingQueryService#getMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RAD-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "RAD-P07.TaskReadModelController_timing_get__api_v1_tenants_tenantId_tasks_taskId_timing",
+          "pageId": "RAD-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/calendar",
+      "operationId": "TaskReadModelController_calendar_get__api_v1_tenants_tenantId_tasks_calendar",
+      "controller": "kz.rm.tasks.TaskReadModelController",
+      "handler": "calendar",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 61,
+        "endLine": 63
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCalendarQueryService#listMineAfter"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RAD-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "RAD-P03.TaskReadModelController_calendar_get__api_v1_tenants_tenantId_tasks_calendar",
+          "pageId": "RAD-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager",
+      "operationId": "listRadarManagerTasks",
+      "controller": "kz.rm.tasks.TaskManagementController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 80,
+        "endLine": 82
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#managerList"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P08.listRadarManagerTasks",
+          "pageId": "TSK-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId}",
+      "operationId": "getRadarManagerTask",
+      "controller": "kz.rm.tasks.TaskManagementController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 86,
+        "endLine": 88
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#managerDetail"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P08.getRadarManagerTask",
+          "pageId": "TSK-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/{taskId}/history",
+      "operationId": "getRadarManagerTaskHistory",
+      "controller": "kz.rm.tasks.TaskManagementController",
+      "handler": "history",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 92,
+        "endLine": 94
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#managerHistory"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P09.getRadarManagerTaskHistory",
+          "pageId": "TSK-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/calendar",
+      "operationId": "TaskManagementController_calendar_get__api_v1_tenants_tenantId_tasks_manager_calendar",
+      "controller": "kz.rm.tasks.TaskManagementController",
+      "handler": "calendar",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 33,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCalendarQueryService#listManagedAfter"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RAD-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "RAD-P04.TaskManagementController_calendar_get__api_v1_tenants_tenantId_tasks_manager_calendar",
+          "pageId": "RAD-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/overdue",
+      "operationId": "listManagerOverdueTasks",
+      "controller": "kz.rm.tasks.TaskManagementController",
+      "handler": "overdue",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskManagementController.java",
+        "blob": "280617038ca74e7705a07f0efe2bd03ba7e1ff72",
+        "startLine": 55,
+        "endLine": 76
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCalendarQueryService#listManagedAfter"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RAD-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "RAD-P06.listManagerOverdueTasks",
+          "pageId": "RAD-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/manager/queue",
+      "operationId": "taskNativeQueue",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "queue",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 53,
+        "endLine": 55
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#scopedManagerQueue"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P08.taskNativeQueue",
+          "pageId": "TSK-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/tasks/overdue",
+      "operationId": "TaskReadModelController_overdue_get__api_v1_tenants_tenantId_tasks_overdue",
+      "controller": "kz.rm.tasks.TaskReadModelController",
+      "handler": "overdue",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskReadModelController.java",
+        "blob": "b8dc91a0085f728fc8da42e9c4e7207847b6c713",
+        "startLine": 50,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskOverdueQueryService#listMine"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "RAD-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "RAD-P05.TaskReadModelController_overdue_get__api_v1_tenants_tenantId_tasks_overdue",
+          "pageId": "RAD-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/binary/tenants/{tenantId}/catalog/items/{itemId}/public-images",
+      "operationId": "rmBinaryPublishImage",
+      "controller": "kz.rm.files.FileBinaryController",
+      "handler": "publish",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 75,
+        "endLine": 79
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#publishSanitized"
+      ],
+      "transport": "OIDC_BINARY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.rmBinaryPublishImage",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/binary/tenants/{tenantId}/files/upload-intents",
+      "operationId": "rmBinaryBeginUpload",
+      "controller": "kz.rm.files.FileBinaryController",
+      "handler": "begin",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 48,
+        "endLine": 51
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesCommands#begin"
+      ],
+      "transport": "OIDC_BINARY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P03.rmBinaryBeginUpload",
+          "pageId": "FIL-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images",
+      "operationId": "addOrReplaceCatalogGalleryImage",
+      "controller": "kz.rm.files.CatalogGalleryController",
+      "handler": "add",
+      "source": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 36,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#addNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.addOrReplaceCatalogGalleryImage",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/images/{imageId}/remove",
+      "operationId": "removeCatalogGalleryImage",
+      "controller": "kz.rm.files.CatalogGalleryController",
+      "handler": "remove",
+      "source": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 45,
+        "endLine": 48
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#remove"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.removeCatalogGalleryImage",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks",
+      "operationId": "taskNativeFollowupCreate",
+      "controller": "kz.rm.tasks.TaskCrmController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 30,
+        "endLine": 32
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskCrmFollowupService#create"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P11.taskNativeFollowupCreate",
+          "pageId": "TSK-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01",
+        "CORE-XD-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{interactionId}/tasks/{taskId}/reconcile-cancelled",
+      "operationId": "taskNativeReconcile",
+      "controller": "kz.rm.tasks.TaskCrmController",
+      "handler": "reconcile",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskCrmController.java",
+        "blob": "9694f221f19c68a26b82b990279e88aa30b78283",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskCrmReconciliationService#reconcileCancelled"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P12.taskNativeReconcile",
+          "pageId": "TSK-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/customer-attachments",
+      "operationId": "attachCustomerFile",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "attach",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 79,
+        "endLine": 81
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesAttachments#attachCustomer",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CRM-P13",
+        "FIL-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "CRM-P13.attachCustomerFile",
+          "pageId": "CRM-P13",
+          "enabled": false
+        },
+        {
+          "actionId": "FIL-P06.attachCustomerFile",
+          "pageId": "FIL-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/media/{fileId}/delete",
+      "operationId": "deleteUnreferencedMedia",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "delete",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 56,
+        "endLine": 58
+      },
+      "directInjectedCalls": [
+        "MediaFileLifecycle#delete"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P04.deleteUnreferencedMedia",
+          "pageId": "FIL-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/media/upload-intents",
+      "operationId": "beginCatalogMedia",
+      "controller": "kz.rm.files.EnterpriseMediaController",
+      "handler": "begin",
+      "source": {
+        "path": "src/main/java/kz/rm/files/EnterpriseMediaController.java",
+        "blob": "d86938738c421ab5d260c76a840f06922495fd38",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "EnterpriseMediaLibrary#begin",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.beginCatalogMedia",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/files/upload-intents",
+      "operationId": "beginFileUploadIntent",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "begin",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesCommands#begin",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P03.beginFileUploadIntent",
+          "pageId": "FIL-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/requeue",
+      "operationId": "taskNativeRecoveryRequeue",
+      "controller": "kz.rm.tasks.TaskResponsibilityController",
+      "handler": "requeue",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 41,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskService#ownerRequeueForRecovery",
+        "TaskService#recoveryAssigneeHint"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P12.taskNativeRecoveryRequeue",
+          "pageId": "TSK-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/stop",
+      "operationId": "taskNativeRecoveryStop",
+      "controller": "kz.rm.tasks.TaskResponsibilityController",
+      "handler": "stop",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 36,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskService#stopUnavailableAssigneeWork"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P12.taskNativeRecoveryStop",
+          "pageId": "TSK-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks",
+      "operationId": "taskNativeCreate",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskService#create"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P03.taskNativeCreate",
+          "pageId": "TSK-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/archive",
+      "operationId": "radarTaskArchive",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "archive",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 100,
+        "endLine": 102
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#archive"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P10.radarTaskArchive",
+          "pageId": "TSK-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/block",
+      "operationId": "radarTaskBlock",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "block",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 76,
+        "endLine": 78
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#block"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P05.radarTaskBlock",
+          "pageId": "TSK-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/cancel",
+      "operationId": "radarTaskCancel",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "cancel",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 94,
+        "endLine": 96
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#cancel"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P10.radarTaskCancel",
+          "pageId": "TSK-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/complete",
+      "operationId": "radarTaskComplete",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "complete",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 88,
+        "endLine": 90
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#complete"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P05.radarTaskComplete",
+          "pageId": "TSK-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01",
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/resume",
+      "operationId": "radarTaskResume",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "resume",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 82,
+        "endLine": 84
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#resume"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P05.radarTaskResume",
+          "pageId": "TSK-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/tasks/{taskId}/start",
+      "operationId": "radarTaskStart",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "start",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 70,
+        "endLine": 72
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#start"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P05.radarTaskStart",
+          "pageId": "TSK-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/binary/tenants/{tenantId}/files/upload-intents/{fileId}/content",
+      "operationId": "rmBinaryUploadContent",
+      "controller": "kz.rm.files.FileBinaryController",
+      "handler": "upload",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileBinaryController.java",
+        "blob": "9dae19a540e330945fa57f8ff21dafb0fbc4f76b",
+        "startLine": 54,
+        "endLine": 62
+      },
+      "directInjectedCalls": [
+        "FileUploadCompletionService#acceptOidcHttp"
+      ],
+      "transport": "OIDC_BINARY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P03.rmBinaryUploadContent",
+          "pageId": "FIL-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/catalog/items/{itemId}/gallery/order",
+      "operationId": "reorderCatalogGallery",
+      "controller": "kz.rm.files.CatalogGalleryController",
+      "handler": "reorder",
+      "source": {
+        "path": "src/main/java/kz/rm/files/CatalogGalleryController.java",
+        "blob": "483736b836a8d5822368ec876f2a8ef5ffb43e5d",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "directInjectedCalls": [
+        "CatalogPublicProductMedia#reorder"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "CAT-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "CAT-P09.reorderCatalogGallery",
+          "pageId": "CAT-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/files/avatars/{ownerType}/{ownerId}",
+      "operationId": "changeAvatar",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "changeAvatar",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 70,
+        "endLine": 76
+      },
+      "directInjectedCalls": [
+        "AuthenticatedFilesAttachments#changeAvatar",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P05.changeAvatar",
+          "pageId": "FIL-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/files/upload-intents/{fileId}/content",
+      "operationId": "completeNativeUpload",
+      "controller": "kz.rm.files.FileMetadataController",
+      "handler": "upload",
+      "source": {
+        "path": "src/main/java/kz/rm/files/FileMetadataController.java",
+        "blob": "7a09f547eca6ba7e7140ef162d62d385872f73ad",
+        "startLine": 52,
+        "endLine": 59
+      },
+      "directInjectedCalls": [
+        "FileUploadCompletionService#acceptNative"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FIL-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "FIL-P03.completeNativeUpload",
+          "pageId": "FIL-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FILES-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/responsibility/tasks/{taskId}/assignee",
+      "operationId": "taskNativeRecoveryAssign",
+      "controller": "kz.rm.tasks.TaskResponsibilityController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskResponsibilityController.java",
+        "blob": "efc14c38b05ec371087451ebf2cc7ac549f56cbb",
+        "startLine": 48,
+        "endLine": 56
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskService#ownerAssignForRecovery",
+        "TaskService#recoveryAssigneeHint"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P12.taskNativeRecoveryAssign",
+          "pageId": "TSK-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/assignee",
+      "operationId": "taskNativeAssign",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TaskService#assignForRecovery"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P07.taskNativeAssign",
+          "pageId": "TSK-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01",
+        "BSR-TASK-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/tasks/{taskId}/due-at",
+      "operationId": "radarTaskDueAt",
+      "controller": "kz.rm.tasks.TaskController",
+      "handler": "reschedule",
+      "source": {
+        "path": "src/main/java/kz/rm/tasks/TaskController.java",
+        "blob": "c2aa4cecc2f156ad6e54148a017334370c180d04",
+        "startLine": 64,
+        "endLine": 66
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TaskService#reschedule"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "TSK-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "TSK-P06.radarTaskDueAt",
+          "pageId": "TSK-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-TASK-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
