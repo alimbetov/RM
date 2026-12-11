@@ -1,0 +1,3256 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-PERMISSION-NORMALIZATION/1",
+  "sourceSha": "cd39ce60d75998611ad1488890a49351cffb97c3",
+  "status": "NORMALIZED_SOURCE_CANDIDATES",
+  "counts": {
+    "operations": 133,
+    "withExplicitEnum": 69,
+    "withRoleCandidates": 43,
+    "conditionalRecords": 7
+  },
+  "inputs": [
+    "review/iam/iam-organization-owner-policy-r1c4b.json",
+    "review/iam/iam-organization-owner-policy-r1c5a.json",
+    "review/iam/iam-organization-owner-policy-r1c5b.json",
+    "review/commerce/crm-owner-policy-r2b4b.json"
+  ],
+  "limitations": [
+    "Normalization of previous reviewed predicates, not a fresh full authorization trace",
+    "No enum candidate does not imply no access control; original predicate retained exactly",
+    "Role, ownership, token, conditional and enum predicates are distinct; no production/UI/FAS admission"
+  ],
+  "operations": {
+    "rmRemoveReportingManager": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamUnassignRole": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamUnassignOwnRole": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRevokePermission": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRevokeWarehouseStaff": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmReportingManager": {
+      "key": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAuditEvents": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamManagementAudit": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamMemberDetail": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamMemberEffectiveAccess": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamPersonnel": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamMemberWarehouseScopes": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSearchMembers": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnershipDetail": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "ownership lookup",
+          "anyOf": [
+            {
+              "role": "OWNER"
+            },
+            {
+              "scope": "to_user_id equals actor"
+            }
+          ]
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": {
+        "all": [
+          "verified actor",
+          "active account",
+          "active organization workspace",
+          "active tenant membership"
+        ],
+        "any": [
+          {
+            "role": "OWNER"
+          },
+          {
+            "scope": "to_user_id equals actor"
+          }
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+          "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+          "method": "ownership"
+        },
+        "fence": "lockActorAndTenant"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+          "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+          "method": "ownership"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamCurrentOwnership": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "ownership lookup",
+          "anyOf": [
+            {
+              "role": "OWNER"
+            },
+            {
+              "scope": "to_user_id equals actor"
+            }
+          ]
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": {
+        "all": [
+          "verified actor",
+          "active account",
+          "active organization workspace",
+          "active tenant membership"
+        ],
+        "any": [
+          {
+            "role": "OWNER"
+          },
+          {
+            "scope": "to_user_id equals actor"
+          }
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+          "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+          "method": "ownership"
+        },
+        "fence": "lockActorAndTenant"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/IamManagementQueryService.java",
+          "blob": "6b06340a28039d2fadc861498dceb14d167f194b",
+          "method": "ownership"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamListRoles": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRolePermissions": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRoleAssignments": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAssignmentsPage": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRolesPage": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamWarehouseStaff": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSearchPersonnel": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamCreateRole": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmAssignReportingManager": {
+      "key": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSavePersonnel": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSetRoleActive": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAssignRole": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAssignOwnRole": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamGrantPermission": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "active account",
+          "active organization workspace",
+          "active OWNER membership"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        },
+        "fence": "actor FOR UPDATE → workspace FOR UPDATE → fresh membership"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantRoleService.java",
+          "blob": "548b127c0151abb57a88098a9432dbfd6582e66a",
+          "method": "lockAndAuthorize"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAssignWarehouseStaff": {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c4b.json",
+      "sourceSha": "6f3a76158cd2299994baba480098b689ca1e5b44",
+      "requiredAllCandidates": [
+        "TENANT_RBAC_MANAGE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": {
+        "all": [
+          "verified current actor",
+          "HUMAN",
+          "active account",
+          "active organization workspace",
+          "active membership",
+          "OWNER membership (non-delegable TENANT_RBAC_MANAGE)"
+        ],
+        "source": {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        },
+        "fence": "account/workspace locks + fresh membership and transaction synchronization"
+      },
+      "originalScope": "tenant; object and target constraints as applicable",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand → require"
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmCsrfBootstrap": {
+      "key": "GET /api/v1/iam/auth/csrf",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "CSRF token from Spring argument; no caller-controlled user or object; qualification property required",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmNativeLogin": {
+      "key": "POST /api/v1/iam/auth/login",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Rate budget by IP/mailbox; verified CURRENT email, ACTIVE HUMAN native account and ACTIVE credential; password proof and fresh credential generation under account lock",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmNativeLogout": {
+      "key": "POST /api/v1/iam/auth/logout",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Optional token; valid token format, digest-resolved account; no arbitrary user ID",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmRequestRegistration": {
+      "key": "POST /api/v1/iam/auth/registrations",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "IP/mailbox attempt budget; normalized email; existing identity only eligible pending native registration; no legacy/historical resurrection",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmVerifyRegistration": {
+      "key": "POST /api/v1/iam/auth/registrations/verify",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "IP/challenge budget; bounded proof/password; NATIVE_REGISTRATION purpose and pending credential eligibility",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmRequestPasswordReset": {
+      "key": "POST /api/v1/iam/auth/password-reset-requests",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "IP/mailbox budget; current verified native credential, active HUMAN nonexternal account; fresh identity check",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmConfirmPasswordReset": {
+      "key": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "IP/challenge budget; active native account; correct unexpired unused PASSWORD_RESET proof bound to current identity and credential generation",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamCancelEmailChange": {
+      "key": "DELETE /api/v1/iam/me/email-change-requests",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified current native session; active own account; pending CHANGE_EMAIL identity owned by actor",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRequestEmailChange": {
+      "key": "POST /api/v1/iam/me/email-change-requests",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Native cookie and IP/session subject budget; verified native actor; current verified email; new address collision checks",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamConfirmEmailChange": {
+      "key": "POST /api/v1/iam/me/email-change-confirmations",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Native session and IP/session budget; valid unused unexpired CHANGE_EMAIL proof; pending identity owned by same actor; current verified email required",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamChangePassword": {
+      "key": "POST /api/v1/iam/me/password/change",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Native session and IP/session budget; email credential belongs to actor; old password proof; current generation and hash rechecked",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamProfile": {
+      "key": "GET /api/v1/iam/me/profile",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified native actor; active account; own user ID only, no tenant-owner or platform-admin bypass",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSaveProfile": {
+      "key": "PUT /api/v1/iam/me/profile",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified native actor; active account; own ID; validated name/phone and expectedVersion",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamEmailVerification": {
+      "key": "GET /api/v1/iam/me/email-verification",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified native actor; active own account; CURRENT email identity with verified_at",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnGlobalRoles": {
+      "key": "GET /api/v1/iam/me/global-roles",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; ACTIVE HUMAN account; own nonrevoked global assignments",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnInvitations": {
+      "key": "GET /api/v1/iam/me/invitations",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; ACTIVE HUMAN; own INVITED MEMBER membership; active organization workspace with enforced RBAC",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "listVersionedInvitations": {
+      "key": "GET /api/v1/iam/me/invitations/versioned",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified recipient; own PENDING invitation, INVITED MEMBER, active HUMAN account/workspace, enforced RBAC and not expired",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnTenants": {
+      "key": "GET /api/v1/iam/me/tenants",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; ACTIVE HUMAN; own ACTIVE memberships in active organization workspace",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnFunctionalRoles": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; tenant required; active HUMAN membership and organization workspace; active role IDs in tenant",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamOwnEffectiveAccess": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "review": "review/iam/iam-organization-owner-policy-r1c5a.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; tenant required; fresh active HUMAN membership/account and organization workspace",
+      "originalScope": "See method-specific predicate; effective filter and transitive closure not asserted",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamIssueInvitationCode": {
+      "key": "POST /api/v1/iam/me/invitation-code",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Native actor; ACTIVE organization workspace with enforced RBAC; visible method does not require membership",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRevokeInvitationCode": {
+      "key": "DELETE /api/v1/iam/me/invitation-code",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Native actor; own ID only",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRedeemInvitationCode": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Native OWNER; token resolves distinct target in same tenant; unused unexpired digest; enrollment eligibility",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRequestOwnership": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct eligible active non-OWNER successor",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAcceptOwnership": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Addressed active linked successor; active workspace; matching pending unexpired request; initiating OWNER still active; eligible successor",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamCancelOwnership": {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; matching initiating owner and request ID",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamCreateTenant": {
+      "key": "POST /api/v1/iam/me/tenants",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified ACTIVE HUMAN; current verified email; validated organization fields; first/additional membership constraints and same-owner replay",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSelectTenant": {
+      "key": "POST /api/v1/iam/me/tenants/{tenantId}/select",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified actor; selected tenant must occur in own active tenant projection",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamPrepareReadiness": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "key setup",
+          "requiredAllCandidates": [
+            "TENANT_RBAC_MANAGE"
+          ]
+        }
+      ],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; TENANT_RBAC_MANAGE for key setup",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamMembers": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; tenant-scoped membership list",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamInviteMember": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct ACTIVE HUMAN linked employee; enforced RBAC; eligible membership state",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "inviteVersioned": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; invite predicate plus latest PENDING unexpired invitation",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamAcceptInvitation": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified ACTIVE HUMAN recipient; own MEMBER; active tenant and enforced RBAC; G1 compatibility only; activation requires pending unexpired invitation and recovery clear",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "acceptVersioned": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": "Verified recipient; active linked account/workspace; enforced RBAC; matching invitation ID/generation/version; pending unexpired and recovery clear for activation",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rehireMember": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct active linked non-OWNER; membership version; LEFT or expired INVITED renewal; enforced RBAC; recovery clear for new request",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "reviewOffboarding": {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; target belongs to tenant",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "cancelVersioned": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct non-OWNER INVITED target; matching pending invitation identity/generation/version and membership version",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "offboardMember": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct non-OWNER ACTIVE/SUSPENDED target and expected version",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRestoreMember": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct member; target ACTIVE account for SUSPENDED to ACTIVE",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSuspendMember": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Verified active OWNER under account/workspace fence; distinct member; ACTIVE to SUSPENDED; last active OWNER protected",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamRestoreTenant": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Active actor with active OWNER membership; explicitly permits SUSPENDED organization workspace",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIamSuspendTenant": {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "review": "review/iam/iam-organization-owner-policy-r1c5b.json",
+      "sourceSha": "260e0ae633b45f1b8149cfb3592f647470360f65",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [
+        {
+          "subject": "actor",
+          "role": "OWNER",
+          "when": "all"
+        }
+      ],
+      "originalPredicate": "Active actor with active OWNER membership of active organization workspace",
+      "originalScope": "Method-specific source predicates; shared authorization helpers need transitive review",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmOwnLinks": {
+      "key": "GET /api/v1/buyer/crm-links",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Verified active buyer; own link projection; bounded page"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Verified active buyer; own link projection; bounded page"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmReadCommunicationPreferences": {
+      "key": "GET /api/v1/public/communications/preferences/{token}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Public token-scoped preferences; not tenant session authority"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Public token-scoped preferences; not tenant session authority"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCategoryList": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant list and page"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCategoryGet": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant category ID"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContactList": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_PII_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_PII_READ; tenant filtered contact projection with decryption"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContactGet": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_PII_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_PII_READ; tenant contact lookup; controller customer-binding checks separate"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmHasConsent": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; latest/current mailbox consent, historical consent not sufficient"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContactHistory": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/history",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant contact event projection"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContactStatus": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contacts/{id}/status",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; own tenant metadata only"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractList": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant and optional customer filter"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractGet": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant ID and asOf"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractHistory": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/contracts/{id}/history",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant contract event projection"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCustomerList": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; bounded tenant customer query; no person names in list"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCurrentLink": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant/customer scoped link"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmLinkHistory": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link/history",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant/customer history"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmBuyerOrders": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-orders",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCustomerGet": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "customer type == PERSON and name projection",
+          "requiredAllCandidates": [
+            "CRM_PII_READ"
+          ],
+          "sourcePredicate": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCustomerHistory": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/history",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant customer event projection"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCustomerStatus": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/customers/{id}/status",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; own tenant metadata only"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionList": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant paginated search"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionGet": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; tenant identity"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionHistory": {
+      "key": "GET /api/v1/tenants/{tenantId}/crm/interactions/{id}/history",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; bounded history"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerActivity": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/activity",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ",
+        "SALES_ORDER_READ",
+        "TASK_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "TASK_READ plus confirmed-link authorization and customer read; bounded interval/cursor; re-admit after participant lock"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [
+        {
+          "path": "src/main/java/kz/rm/crm/CrmBuyerLinkService.java",
+          "blob": "9bbcb630710f837d960d488f4d3d65f5cf5fd2ea",
+          "method": "confirmedBuyerForHistory",
+          "line": 325
+        }
+      ],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerContracts": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/contracts",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "customer type == PERSON and name projection",
+          "requiredAllCandidates": [
+            "CRM_PII_READ"
+          ],
+          "sourcePredicate": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+        "CRM_READ; tenant and optional customer filter"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerOrderSummary": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/order-summary",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ and SALES_ORDER_READ via confirmed link; bounded interval; recheck under participant lock; unavailable if missing/changed"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerOrders": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/orders",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ",
+        "SALES_ORDER_READ"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ and SALES_ORDER_READ via confirmedBuyerForHistory; two-stage buyer hint then locked fresh recheck"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerOverview": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/overview",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "customer type == PERSON and name projection",
+          "requiredAllCandidates": [
+            "CRM_PII_READ"
+          ],
+          "sourcePredicate": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+        "CRM_READ; tenant/customer scoped link",
+        "CRM_READ; tenant paginated search"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmIntCustomerTasks": {
+      "key": "GET /api/v1/tenants/{tenantId}/intelligence/customers/{customerId}/tasks",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_READ",
+        "TASK_READ"
+      ],
+      "conditionalPredicates": [
+        {
+          "subject": "actor",
+          "when": "customer type == PERSON and name projection",
+          "requiredAllCandidates": [
+            "CRM_PII_READ"
+          ],
+          "sourcePredicate": "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity"
+        }
+      ],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_READ; additional CRM_PII_READ for PERSON name decryption; tenant identity",
+        "CRM_READ and TASK_READ; own customer task projection; bounded page"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmconfirmLink": {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/confirm",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Verified linked active buyer; active customer; expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Verified linked active buyer; active customer; expectedVersion"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmdisputeLink": {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/dispute",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Verified linked active buyer; tenant link and expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Verified linked active buyer; tenant link and expectedVersion"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmrevokeLink": {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/crm-links/{linkId}/revoke",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Verified linked active buyer; tenant link and expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Verified linked active buyer; tenant link and expectedVersion"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmRevokeCommunicationPreferences": {
+      "key": "POST /api/v1/public/communications/preferences/{token}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Public token-scoped selected categories; categories required; contact scope checked"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Public token-scoped selected categories; categories required; contact scope checked"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmUnsubscribeAll": {
+      "key": "POST /api/v1/public/communications/unsubscribe-all/{token}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Public token-scoped all categories; delegates revokePreferences"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Public token-scoped all categories; delegates revokePreferences"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "rmOneClickUnsubscribe": {
+      "key": "POST /api/v1/public/communications/unsubscribe/{token}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "Public token scope and consent contact lock; independent from authenticated CRM writes"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Public token scope and consent contact lock; independent from authenticated CRM writes"
+      ],
+      "permissionDisposition": "NO_ENUM_CANDIDATE_IN_REVIEW_NOT_PUBLIC",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmAdjudicateLink": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/adjudicate",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; independent authorized reviewer; dispute transition and expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmReleaseLink": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/buyer-links/{linkId}/release",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; tenant link and versioned transition"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCategoryCreate": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; uppercase code and valid label"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCategoryArchive": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/categories/{id}/archive",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; tenant category version guard"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCreateContact": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; active customer; parent before contact; validated encrypted contact; command redacts PII"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmarchiveContact": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/archive",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via changeContactStatus; active to archived; expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmRecordConsent": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/email-consents",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; request-key lock and matching payload replay; contact lock and consent event"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmrestoreContact": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contacts/{id}/restore",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via changeContactStatus; archived to active; expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractCreate": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contracts",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; active tenant customer lock and validated contract"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractRenew": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/contracts/{id}/renew",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; version; active fixed-term and later end"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmProposeLink": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{customerId}/buyer-link",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; active tenant customer and buyer; key payload replay and uniqueness"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmArchiveCustomer": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/archive",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; customer lock; active contracts block; expectedVersion CAS"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmRestoreCustomer": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/{id}/restore",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; archived to active; expectedVersion CAS"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCreatecompanies": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/companies",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; validated name and region; COMPANY creation"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCreatepersons": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/customers/persons",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; validated name; PERSON encrypted secret; command redacts name"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionCreate": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; active responsible member; request-key lock and payload receipt"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionCancel": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/cancel",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via transition; expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionComplete": {
+      "key": "POST /api/v1/tenants/{tenantId}/crm/interactions/{id}/complete",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via transition; expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmCategoryRename": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/categories/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; version guard; archived immutable"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmUpdateContact": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contacts/{id}",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; active parent/contact and expectedVersion; secret and version change; command redacts PII"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractChangeDates": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/dates",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; version; terminal immutable"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmContractChangeStatus": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/contracts/{id}/status",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; version and legal transition; active customer required for activation"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmUpdatecompany": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/company",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; company active/type/version CAS and event"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmUpdateperson": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/person",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; person active/type/version CAS; encrypted secret and event; command redacts name"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmAssignCategory": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/customers/{id}/primary-category",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE; tenant-scoped assignment; inspect helper and version in next qualification"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [
+        "Version/helper review remains open"
+      ],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionNextAction": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/next-action",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via transition; nonnull next action and expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    "crmInteractionAssign": {
+      "key": "PUT /api/v1/tenants/{tenantId}/crm/interactions/{id}/responsible",
+      "review": "review/commerce/crm-owner-policy-r2b4b.json",
+      "sourceSha": "53e3af74741a1fa8b1f2febcc3d32cb62470384b",
+      "requiredAllCandidates": [
+        "CRM_WRITE"
+      ],
+      "conditionalPredicates": [],
+      "roleCandidates": [],
+      "originalPredicate": [
+        "CRM_WRITE via transition; responsible required and expectedVersion"
+      ],
+      "originalScope": "Source review only; composite permissions conjunctive only where required by actual path; conditional PII preserved",
+      "additionalEvidence": [],
+      "notes": [],
+      "permissionDisposition": "EXPLICIT_ENUM_SOURCE_CANDIDATE",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  }
+}
