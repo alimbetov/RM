@@ -1,0 +1,1859 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "c003bfe3f65ea973fae0c66c5f73cb9bcd00fd2a",
+  "scope": "Autoorder / References / EVT / Notifications / Health",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "newReview": 29,
+  "limitations": [
+    "28 business/reference owner reviews and one support-only health disposition",
+    "Selected methods and helper candidates, not full transitive qualification",
+    "No runtime, FAS, BSR or UI promotion"
+  ],
+  "operations": [
+    {
+      "key": "GET /api/v1/buyer/orders",
+      "operationId": "listBuyerOrders",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/autoorder/AuthenticatedBuyerOrders.java",
+          "blob": "13f6102913ca965db35ef4301f9e67f17413078e",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 19,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+          "blob": "ba8723a90a815d9c5004310db49455c042fb89c2",
+          "method": "buyerOrdersPage",
+          "declarations": [
+            {
+              "line": 618,
+              "annotations": [
+                "@Transactional(readOnly=true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; own order history by user ID, active current verified email and bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+            "method": "buyerOrdersPage",
+            "line": 618,
+            "annotations": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/price-proposals",
+      "operationId": "listBuyerPriceProposals",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 52,
+        "endLine": 56
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "buyerHistory",
+          "declarations": [
+            {
+              "line": 264,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; own proposals and bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "buyerHistory",
+            "line": 264,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}",
+      "operationId": "buyerProposalDetail",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "buyerDetail",
+          "declarations": [
+            {
+              "line": 248,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; own tenant proposal"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "buyerDetail",
+            "line": 248,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/buyer/orders",
+      "operationId": "rmOidcBuyerOrderHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 43,
+        "endLine": 47
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/autoorder/AuthenticatedBuyerOrders.java",
+          "blob": "13f6102913ca965db35ef4301f9e67f17413078e",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 19,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+          "blob": "ba8723a90a815d9c5004310db49455c042fb89c2",
+          "method": "buyerOrdersPage",
+          "declarations": [
+            {
+              "line": 618,
+              "annotations": [
+                "@Transactional(readOnly=true)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+          "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; own order history by user ID, active current verified email and bounded page",
+          "OIDC decoder and linked actor resolution; transport qualification separately"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+            "method": "buyerOrdersPage",
+            "line": 618,
+            "annotations": [
+              "@Transactional(readOnly=true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}",
+      "operationId": "rmOidcSellerOrderDetail",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 50,
+        "endLine": 53
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesQueries.java",
+          "blob": "14ad0a96c9b7844a415341e22b02666532c11a7f",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 22,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+          "blob": "d9014bdb13942c6dffa7d16f53815477c121b970",
+          "method": "detail",
+          "declarations": [
+            {
+              "line": 24,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+          "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified seller, tenant order detail",
+          "OIDC decoder and linked actor resolution; transport qualification separately"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+            "method": "detail",
+            "line": 24,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/commercial/seller/tenants/{tenantId}/orders/{orderId}/events",
+      "operationId": "rmOidcSellerStatusHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/CommercialAuthenticatedReadsController.java",
+        "blob": "2e902c3525e976cc361c2b51b7ad50c22bed0109",
+        "startLine": 56,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/AuthenticatedSalesQueries.java",
+          "blob": "14ad0a96c9b7844a415341e22b02666532c11a7f",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+          "blob": "d9014bdb13942c6dffa7d16f53815477c121b970",
+          "method": "history",
+          "declarations": [
+            {
+              "line": 31,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/OidcActorResolver.java",
+          "blob": "c4a61b3530b99d3bce9473793e7b7af7c1256c30",
+          "method": "resolve",
+          "declarations": [
+            {
+              "line": 27,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified seller, tenant order event history",
+          "OIDC decoder and linked actor resolution; transport qualification separately"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesOrderQueryService.java",
+            "method": "history",
+            "line": 31,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/health",
+      "operationId": "rmPlatformHealth",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/bootstrap/HealthController.java",
+        "blob": "82fd42a66e85e77d4261a6bcf9ccf28ef0262477",
+        "startLine": 12,
+        "endLine": 14
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/bootstrap/HealthController.java",
+          "blob": "82fd42a66e85e77d4261a6bcf9ccf28ef0262477",
+          "method": "health",
+          "declarations": [
+            {
+              "line": 12,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Support-only health controller; no injected business owner; runtime security not asserted"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "SUPPORT_ONLY_SOURCE_DISPOSITION",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/fx/nbrk/{currency}",
+      "operationId": "getOfficialNbrkRate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/OfficialCurrencyRateController.java",
+        "blob": "6807813bffc4fdcdab053b246095ed317dc3921a",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/NbrkRateSnapshotReader.java",
+          "blob": "fadc666312d826dd65c99b61d93370954ec66a84",
+          "method": "latest",
+          "declarations": [
+            {
+              "line": 31,
+              "annotations": [
+                "@Transactional(readOnly = true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; exact date/currency snapshot; no tenant mutation"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/NbrkRateSnapshotReader.java",
+            "method": "latest",
+            "line": 31,
+            "annotations": [
+              "@Transactional(readOnly = true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/fx/nbrk/{currency}/revisions",
+      "operationId": "listOfficialNbrkRateRevisions",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/fx/OfficialCurrencyRateController.java",
+        "blob": "6807813bffc4fdcdab053b246095ed317dc3921a",
+        "startLine": 34,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/fx/NbrkRateSnapshotReader.java",
+          "blob": "fadc666312d826dd65c99b61d93370954ec66a84",
+          "method": "revisions",
+          "declarations": [
+            {
+              "line": 37,
+              "annotations": [
+                "@Transactional(readOnly = true)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; exact date/currency revisions"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/fx/NbrkRateSnapshotReader.java",
+            "method": "revisions",
+            "line": 37,
+            "annotations": [
+              "@Transactional(readOnly = true)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/regions",
+      "operationId": "rmKatoRegions",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 23,
+        "endLine": 25
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/geo/KatoReferenceService.java",
+          "blob": "833a144a253cfc046dc0d8aef43f1be8c4224a37",
+          "method": "regions",
+          "declarations": [
+            {
+              "line": 43,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; immutable root-region snapshot"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories",
+      "operationId": "rmKatoSearch",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 27,
+        "endLine": 35
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/geo/KatoReferenceService.java",
+          "blob": "833a144a253cfc046dc0d8aef43f1be8c4224a37",
+          "method": "search",
+          "declarations": [
+            {
+              "line": 53,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; page and region/parent/type filters"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories/{code}",
+      "operationId": "rmKatoTerritory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/geo/KatoReferenceService.java",
+          "blob": "833a144a253cfc046dc0d8aef43f1be8c4224a37",
+          "method": "get",
+          "declarations": [
+            {
+              "line": 47,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; validated KATO code"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/reference/kato/territories/{code}/ancestors",
+      "operationId": "rmKatoAncestors",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/geo/KatoReferenceController.java",
+        "blob": "198282b5082892f49d72909654aebb6fa6002553",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/geo/KatoReferenceService.java",
+          "blob": "833a144a253cfc046dc0d8aef43f1be8c4224a37",
+          "method": "ancestors",
+          "declarations": [
+            {
+              "line": 82,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Authenticated reference adapter; validated code and ancestor chain"
+        ],
+        "annotationEvidence": []
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies",
+      "operationId": "rmEvtPolicyList",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 48,
+        "endLine": 51
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeList",
+          "declarations": [
+            {
+              "line": 155,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "listBound",
+          "declarations": [
+            {
+              "line": 160,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; tenant policy list and bounded cursor"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeList",
+            "line": 155,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+      "operationId": "rmEvtPolicyGet",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 53,
+        "endLine": 57
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeCurrent",
+          "declarations": [
+            {
+              "line": 135,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeGet",
+          "declarations": [
+            {
+              "line": 129,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "getBound",
+          "declarations": [
+            {
+              "line": 142,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; current head scoped to tenant",
+          "Native actor; tenant revision bounded by current head"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeCurrent",
+            "line": 135,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeGet",
+            "line": 129,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/history",
+      "operationId": "rmEvtPolicyHistory",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 71,
+        "endLine": 74
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeHistory",
+          "declarations": [
+            {
+              "line": 174,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "historyBound",
+          "declarations": [
+            {
+              "line": 179,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; tenant rule and bounded version history"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeHistory",
+            "line": 174,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/evt/policies/catalog",
+      "operationId": "rmEvtPolicyCatalog",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 42,
+        "endLine": 46
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeCatalog",
+          "declarations": [
+            {
+              "line": 190,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; authorized event field catalog"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeCatalog",
+            "line": 190,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications",
+      "operationId": "listNotifications",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 31,
+        "endLine": 36
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "nativeList",
+          "declarations": [
+            {
+              "line": 65,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 128,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_INBOX_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native own-recipient scoped list and bounded page"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+            "method": "nativeList",
+            "line": 65,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications/{notificationId}",
+      "operationId": "getNotification",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "nativeDetail",
+          "declarations": [
+            {
+              "line": 81,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 128,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_INBOX_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native own-recipient detail; target order authorization separate"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+            "method": "nativeDetail",
+            "line": 81,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/notifications/unread-count",
+      "operationId": "countUnreadNotifications",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 38,
+        "endLine": 40
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "nativeUnread",
+          "declarations": [
+            {
+              "line": 98,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 128,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_INBOX_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native own-recipient unread count"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+            "method": "nativeUnread",
+            "line": 98,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/checkout/qr",
+      "operationId": "checkoutQr",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/autoorder/PublishedQrCheckoutService.java",
+          "blob": "e5a5aa8384475bf4a12808ffa3bb30a684f3e3b3",
+          "method": "checkoutVerified",
+          "declarations": [
+            {
+              "line": 39,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+          "blob": "ba8723a90a815d9c5004310db49455c042fb89c2",
+          "method": "checkoutVerifiedPublishedQr",
+          "declarations": [
+            {
+              "line": 108,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer, bounded quantity, published QR target; delegates revalidation under checkout locks"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+            "method": "checkoutVerifiedPublishedQr",
+            "line": 108,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/price-proposals",
+      "operationId": "submitProposal",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "submit",
+          "declarations": [
+            {
+              "line": 82,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; active current published offer, quantity/price and request key; seller/offer fences"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "submit",
+            "line": 82,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/price-proposals/{proposalId}/respond",
+      "operationId": "buyerRespond",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "buyerRespond",
+          "declarations": [
+            {
+              "line": 137,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+          "blob": "91e4677db10f964e473cc3c1c5ffb95830db61b1",
+          "method": "respond",
+          "declarations": [
+            {
+              "line": 154,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer; own proposal; response revision and receipt"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/sales/SalesPriceProposalService.java",
+            "method": "buyerRespond",
+            "line": 137,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/buyer/tenants/{tenantId}/quotes/{quoteId}/checkout",
+      "operationId": "checkoutAcceptedQuote",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/autoorder/BuyerCheckoutController.java",
+        "blob": "a14d13337b720496779b0c8b62623c126ddb8242",
+        "startLine": 47,
+        "endLine": 50
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+          "blob": "ba8723a90a815d9c5004310db49455c042fb89c2",
+          "method": "checkoutAcceptedQuote",
+          "declarations": [
+            {
+              "line": 417,
+              "annotations": [
+                "@Transactional"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Verified buyer owns accepted quote; revision/quantity/price/currency acknowledgement; seller-scoped idempotency and quote checkout"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/autoorder/AutoOrderService.java",
+            "method": "checkoutAcceptedQuote",
+            "line": 417,
+            "annotations": [
+              "@Transactional"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/evt/policies",
+      "operationId": "rmEvtPolicyCreate",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 60,
+        "endLine": 63
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeCreate",
+          "declarations": [
+            {
+              "line": 59,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "createBound",
+          "declarations": [
+            {
+              "line": 64,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "draft recipients",
+            "subject": "recipient",
+            "predicate": "Active tenant audience; participant locks before fresh authorization"
+          }
+        ],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; checked recipients and tenant draft"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeCreate",
+            "line": 59,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/preview",
+      "operationId": "rmEvtPolicyPreview",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 82,
+        "endLine": 87
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/AuthorizedPlacedPreviewService.java",
+          "blob": "32378d8ab92e40cb0ed4b4eee6be9df7effad07a",
+          "method": "nativePreviewStored",
+          "declarations": [
+            {
+              "line": 61,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/AuthorizedPlacedPreviewService.java",
+          "blob": "32378d8ab92e40cb0ed4b4eee6be9df7effad07a",
+          "method": "previewBound",
+          "declarations": [
+            {
+              "line": 74,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/EvtPreviewAdmission.java",
+          "blob": "3a6111952f05d51a7a9a638f0b7a32b72b64769d",
+          "method": "requireDomain",
+          "declarations": [
+            {
+              "line": 85,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_PREVIEW"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "inventory source",
+            "subject": "operator",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ]
+          },
+          {
+            "when": "inventory source",
+            "subject": "recipient",
+            "requiredAllCandidates": [
+              "INVENTORY_STOCK_READ"
+            ]
+          },
+          {
+            "when": "sales source",
+            "subject": "operator",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          },
+          {
+            "when": "sales source",
+            "subject": "recipient",
+            "requiredAllCandidates": [
+              "SALES_ORDER_READ"
+            ]
+          }
+        ],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; current draft/policy binding and designated recipient; source-specific preview permission for operator and recipient; no delivery"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/AuthorizedPlacedPreviewService.java",
+            "method": "nativePreviewStored",
+            "line": 61,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/notifications/{notificationId}/read",
+      "operationId": "markNotificationRead",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeNotificationController.java",
+        "blob": "6e78a8444faacb7e6c6ebc43cdfea84e16aa63f5",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "nativeMarkRead",
+          "declarations": [
+            {
+              "line": 110,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "markRead",
+          "declarations": [
+            {
+              "line": 47,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+          "blob": "ec4c0d5047bf98a209d5b53db87be272ce2197cd",
+          "method": "admit",
+          "declarations": [
+            {
+              "line": 128,
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_INBOX_READ",
+          "SALES_ORDER_READ"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native own-recipient acknowledgment; no external delivery"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/NotificationInboxService.java",
+            "method": "nativeMarkRead",
+            "line": 110,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}",
+      "operationId": "rmEvtPolicyRevise",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 65,
+        "endLine": 69
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeRevise",
+          "declarations": [
+            {
+              "line": 81,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "reviseBound",
+          "declarations": [
+            {
+              "line": 86,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [
+          {
+            "when": "draft recipients",
+            "subject": "recipient",
+            "predicate": "Active tenant audience; participant locks before fresh authorization"
+          }
+        ],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; current DRAFT and expected version; checked recipients"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeRevise",
+            "line": 81,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/evt/policies/{ruleId}/state",
+      "operationId": "rmEvtPolicyTransition",
+      "adapterSource": {
+        "path": "src/main/java/kz/rm/evt/NativeEventPolicyController.java",
+        "blob": "91db561c98fc9b087c3ad934faa65482fa27202b",
+        "startLine": 76,
+        "endLine": 80
+      },
+      "ownerMethods": [
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "nativeTransition",
+          "declarations": [
+            {
+              "line": 105,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+          "blob": "c4f2886ccf80c0cfa71cc96d50431cf9f475d0da",
+          "method": "transitionBound",
+          "declarations": [
+            {
+              "line": 110,
+              "annotations": []
+            }
+          ]
+        },
+        {
+          "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireEvtPolicyManage",
+          "declarations": [
+            {
+              "line": 146,
+              "annotations": [
+                "@Transactional(propagation=Propagation.MANDATORY)"
+              ]
+            }
+          ]
+        }
+      ],
+      "authorization": {
+        "requiredAllCandidates": [
+          "EVT_POLICY_MANAGE"
+        ],
+        "conditionalPredicates": [],
+        "scope": "Source predicates; empty permission list not anonymous access"
+      },
+      "transaction": {
+        "invariants": [
+          "Native actor; expected version and legal lifecycle transition"
+        ],
+        "annotationEvidence": [
+          {
+            "path": "src/main/java/kz/rm/evt/EventPolicyService.java",
+            "method": "nativeTransition",
+            "line": 105,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          },
+          {
+            "path": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+            "method": "requireEvtPolicyManage",
+            "line": 146,
+            "annotations": [
+              "@Transactional(propagation=Propagation.MANDATORY)"
+            ]
+          }
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}
