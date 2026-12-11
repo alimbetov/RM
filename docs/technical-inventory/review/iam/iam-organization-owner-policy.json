@@ -1,0 +1,499 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-OWNER-REVIEW/1",
+  "sourceSha": "9a23032427b1bddd063aa1e5f3002508d42f0aa8",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "operations": [
+    {
+      "key": "DELETE /api/v1/iam/me/sessions",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "logoutAll"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "revoke active sessions by verified user; no client user id"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "revokeOwnSession"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "session id + verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "UPDATE by session id and actor user id; foreign id denied; already revoked own id tolerated"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/sessions",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/NativeSessionService.java",
+        "blob": "1fded647e6a40a6e7f0ba364ec2f7e0098294e7b",
+        "method": "mySessions"
+      },
+      "authorization": {
+        "requiredAll": [],
+        "predicate": "verified current native session; own user only",
+        "scope": "verified user"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "list verified actor sessions"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "get"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "listAllowed"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationQueryService.java",
+        "blob": "11bd17a560ee74d20c02cbbe67085796cd4662e2",
+        "method": "search"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped repository; search page size 1..100; detail by tenant and object"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationQueryService.java",
+        "blob": "11bd17a560ee74d20c02cbbe67085796cd4662e2",
+        "method": "get"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_READ"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant scoped repository; search page size 1..100; detail by tenant and object"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "initialize"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "create"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "KATO eligibility; create and audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "close"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "deactivate"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "reactivate"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; legal ACTIVE/INACTIVE/CLOSED transitions; commitments block deactivate/close; on-hand blocks close; state/audit atomic"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "setCurrencyEnabled"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/TenantCurrencyPolicyService.java",
+        "blob": "5157915d79ca939c98b22f1c738236998af3bc68",
+        "method": "setPricingAnchorEnabled"
+      },
+      "authorization": {
+        "requiredAll": [
+          "TENANT_RBAC_MANAGE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "tenant currency policy; TENANT_RBAC_MANAGE; lock/version rules for mutation; KZT public pricing rule; exact permission semantics through TenantAuthorization remain reviewable"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationService.java",
+        "blob": "d7f092c380c19d37049e1d0a2087330bf76d3e6f",
+        "method": "update"
+      },
+      "authorization": {
+        "requiredAll": [
+          "ORGANIZATION_LOCATION_WRITE"
+        ],
+        "shared": {
+          "source": "src/main/java/kz/rm/iam/TenantAuthorization.java",
+          "blob": "89e6ca9e6e7756ae51ec8a1ade2df008df2e16a1",
+          "method": "requireForCommand",
+          "predicates": [
+            "active actor",
+            "active organization workspace",
+            "fresh active membership",
+            "effective permission decision under account/workspace locks"
+          ],
+          "transaction": "MANDATORY; lock and authorization marker tied to current transaction"
+        },
+        "scope": "tenant; location id when applicable"
+      },
+      "transaction": {
+        "annotation": "Transactional",
+        "invariants": [
+          "expectedVersion; tenant row lock; CLOSED denied; KATO history/commitment fence; unchanged profile no new audit"
+        ]
+      },
+      "status": "PARTIAL_SOURCE_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ],
+  "limitations": [
+    "Required permission names are explicit source predicates, not full effective permission closure",
+    "Fresh owner role, SQL repository/authorization dependencies, wire and runtime negatives require additional review",
+    "Currency and location transactions reviewed at owner methods; no new PostgreSQL execution",
+    "No FAS promotion"
+  ]
+}

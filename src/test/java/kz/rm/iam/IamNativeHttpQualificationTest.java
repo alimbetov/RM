@@ -7395,6 +7395,7 @@ class IamNativeHttpQualificationTest {
         NativeRuntimeContractQualification.canonicalUrlInventory(context,mvc,mapping);
         var output=java.nio.file.Path.of("target/qr07-full-pg/native-openapi");
         kz.rm.http.NativeOpenApiQualificationExport.export(mapping,output,context.getBean(tools.jackson.databind.ObjectMapper.class));
+        kz.rm.http.TechnicalInventoryRuntimeExport.export(context,"native-storefront",output.resolve("technical-inventory.json"));
         var spec=new tools.jackson.databind.ObjectMapper().readTree(
             java.nio.file.Files.readString(output.resolve("rm-native-v1.openapi.json")));
         assertReviewedRadarContract(mapping,spec);

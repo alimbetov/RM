@@ -1,0 +1,381 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-BUSINESS-CANDIDATES/1",
+  "sourceSha": "9a23032427b1bddd063aa1e5f3002508d42f0aa8",
+  "scope": "IAM / Organization controller slice; cross-domain BSR anchors only",
+  "status": "PARTIAL",
+  "operations": 87,
+  "scenarios": [
+    {
+      "id": "BSR-FX-01",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+        "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+        "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-01",
+      "operationKeys": [
+        "GET /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/auth/login",
+        "POST /api/v1/iam/auth/registrations",
+        "POST /api/v1/iam/auth/registrations/verify",
+        "POST /api/v1/iam/me/tenants"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-02",
+      "operationKeys": [
+        "GET /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/auth/login",
+        "POST /api/v1/iam/me/tenants",
+        "POST /api/v1/iam/me/tenants/{tenantId}/select"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-03",
+      "operationKeys": [
+        "GET /api/v1/iam/me/invitations/versioned",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-04",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+        "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+        "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-IAM-06",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+        "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-ORG-01",
+      "operationKeys": [
+        "GET /api/v1/tenants/{tenantId}/organization/locations",
+        "POST /api/v1/tenants/{tenantId}/organization/locations",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+        "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-ORG-02",
+      "operationKeys": [
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+        "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-PICK-04",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-SAL-10",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-STO-03",
+      "operationKeys": [
+        "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    },
+    {
+      "id": "CORE-XD-01",
+      "operationKeys": [
+        "POST /api/v1/iam/me/tenants",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+        "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned"
+      ],
+      "semantic": "OPEN",
+      "variantQualification": "NOT_ASSERTED"
+    }
+  ],
+  "withoutCandidate": [
+    {
+      "key": "DELETE /api/v1/iam/me/email-change-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/invitation-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/auth/csrf",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/email-verification",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/global-roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/profile",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/iam/me/sessions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/logout",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-confirmations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-requests",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/invitation-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/iam/me/password/change",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/iam/me/profile",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "disposition": "REVIEW_REQUIRED_NOT_AUTOMATIC_GAP"
+    }
+  ],
+  "ownerDecisions": [
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "decision": "OPEN"
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "decision": "OPEN"
+    }
+  ],
+  "runtime": "NOT_ASSERTED",
+  "productionAdmission": "HOLD"
+}

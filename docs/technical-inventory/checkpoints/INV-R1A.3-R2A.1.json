@@ -1,0 +1,51 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-CHECKPOINT/1",
+  "sourceSha": "9a23032427b1bddd063aa1e5f3002508d42f0aa8",
+  "phase": "INV-R1A.3 / R1B.3 / R1C.3–4 / R2A.1–3",
+  "status": "IMPLEMENTED_PARTIAL",
+  "staticBaseline": {
+    "controllers": 73,
+    "active": 378,
+    "native": 361,
+    "nonNative": 17,
+    "staged": 13,
+    "bindings": 391,
+    "fasHistorical": 106,
+    "unchangedControllerBindings": 391,
+    "authoredDocumentsScanned": 21,
+    "authoredDocumentsExpected": 21,
+    "authoredRoutesScanned": 391,
+    "authoredSchemas": 294,
+    "authoredFields": 1410,
+    "sourceMatcherFound": 386,
+    "ownerPolicyQualified": 0,
+    "uiQualified": 0,
+    "pendingRoutes": 0,
+    "findings": 0
+  },
+  "adapter": {
+    "controllers": 15,
+    "operations": 87,
+    "withInjectedCalls": 86,
+    "withAction": 83,
+    "withBsr": 28,
+    "distinctBsr": 12
+  },
+  "ownerSourceReviews": 15,
+  "profilesWired": [
+    "native-storefront",
+    "native-report-management",
+    "oidc-commercial"
+  ],
+  "runtime": "NOT_RUN",
+  "ownerPolicyQualified": 0,
+  "uiQualified": 0,
+  "remaining": [
+    "Actual Maven compilation/test execution and profile export",
+    "EVT, public communications, binary, disabled and combined contexts; profile union exact route reconciliation",
+    "Recursive graph opaque/external/generic types and actual Jackson deserialization/serialization; OpenAPI/TypeScript parity",
+    "Remaining 72 IAM/Organization owner operation reviews, full permission predicates, BSR semantic variants and browser evidence",
+    "Artifact publication, SHA provenance and independent runtime verifier"
+  ],
+  "next": "INV-R1A.3-RQ / R1B.3-RQ / R1C.4B — compile and collect profile evidence, reconcile 391 routes, close IAM predicates and BSR variant inventory"
+}

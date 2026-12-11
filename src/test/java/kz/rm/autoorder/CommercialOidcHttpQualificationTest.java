@@ -72,6 +72,7 @@ class CommercialOidcHttpQualificationTest {
     }
 
     @Test void anonymousAndInvalidBearerAreDeniedBeforeCommercialService() throws Exception {
+        kz.rm.http.TechnicalInventoryRuntimeExport.export(context,"oidc-commercial",java.nio.file.Path.of("target/rm-technical-inventory/oidc-commercial.json"));
         mvc.perform(get(route("/api/v1/health")).header("Host","untrusted.example.test"))
             .andExpect(status().isOk())
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()

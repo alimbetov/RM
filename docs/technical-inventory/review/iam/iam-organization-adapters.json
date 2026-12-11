@@ -1,0 +1,3097 @@
+{
+  "schema": "RM-TECHNICAL-INVENTORY-ADAPTER-REVIEW/1",
+  "sourceSha": "9a23032427b1bddd063aa1e5f3002508d42f0aa8",
+  "scope": "IAM / Organization",
+  "status": "PARTIAL_SOURCE_REVIEW",
+  "counts": {
+    "controllers": 15,
+    "operations": 87,
+    "withInjectedCalls": 86,
+    "withAction": 83,
+    "withBsr": 28,
+    "distinctBsr": 12
+  },
+  "limitations": [
+    "Method source inspection and direct injected-field invocation extraction; not a Java AST or transitive call graph",
+    "Historical route/page/BSR identity; no fresh runtime mapping or BSR variant verification",
+    "Missing UI action may be intentional support or owner decision; do not infer API deficiency",
+    "Authorization and transaction semantics must be reviewed at owner methods"
+  ],
+  "operations": [
+    {
+      "key": "DELETE /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamCancelEmailChange",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "cancel",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 66,
+        "endLine": 68
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#cancelEmailChange"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P08.rmIamCancelEmailChange",
+          "pageId": "IAM-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamRevokeInvitationCode",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 30,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantInvitationCodeService#revoke"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.rmIamRevokeInvitationCode",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions",
+      "operationId": "logoutAllSessions",
+      "controller": "kz.rm.iam.IamSessionController",
+      "handler": "all",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamSessionController.java",
+        "blob": "9c83891cc7b9a32aacdb1481f1e086bc76d4f108",
+        "startLine": 33,
+        "endLine": 36
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#logoutAll"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P10.logoutAllSessions",
+          "pageId": "IAM-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/iam/me/sessions/{sessionId}",
+      "operationId": "revokeOwnSession",
+      "controller": "kz.rm.iam.IamSessionController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamSessionController.java",
+        "blob": "9c83891cc7b9a32aacdb1481f1e086bc76d4f108",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#revokeOwnSession"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P10.revokeOwnSession",
+          "pageId": "IAM-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmRemoveReportingManager",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "handler": "remove",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 33,
+        "endLine": 37
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "ReportingHierarchyService#setManager"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P13.rmRemoveReportingManager",
+          "pageId": "ORG-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamCancelOwnership",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "handler": "cancel",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantOwnershipTransferService#cancelTransfer",
+        "TenantOwnershipTransferService#participatingAccounts"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P19.rmIamCancelOwnership",
+          "pageId": "ORG-P19",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamUnassignRole",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "unassign",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 63,
+        "endLine": 65
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "VerifiedTenantRoleCommands#unassign"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamUnassignRole",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamUnassignOwnRole",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "removeOwn",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 71,
+        "endLine": 73
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#unassignOwnWorkingRole"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamUnassignOwnRole",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamRevokePermission",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 51,
+        "endLine": 53
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#revoke"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamRevokePermission",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-STO-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "DELETE /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamRevokeWarehouseStaff",
+      "controller": "kz.rm.iam.IamWarehouseScopeController",
+      "handler": "revoke",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamWarehouseScopeController.java",
+        "blob": "30bf7ea4100533007f670cbce88ddf22c951ae25",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "WarehouseStaffScopeService#revoke"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P14.rmIamRevokeWarehouseStaff",
+          "pageId": "ORG-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-06",
+        "CORE-PICK-04",
+        "CORE-SAL-10"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/auth/csrf",
+      "operationId": "rmCsrfBootstrap",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "csrf",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 41,
+        "endLine": 43
+      },
+      "directInjectedCalls": [],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "SUPPORT_ONLY",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/email-verification",
+      "operationId": "rmIamEmailVerification",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "verification",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 50,
+        "endLine": 52
+      },
+      "directInjectedCalls": [
+        "EmailIdentityService#myVerificationStatus",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P03.rmIamEmailVerification",
+          "pageId": "IAM-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/global-roles",
+      "operationId": "rmIamOwnGlobalRoles",
+      "controller": "kz.rm.iam.IamAccessController",
+      "handler": "globalRoles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "directInjectedCalls": [
+        "MyAccessService#myGlobalRoles",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "SUPPORT_ONLY",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations",
+      "operationId": "rmIamOwnInvitations",
+      "controller": "kz.rm.iam.IamAccessController",
+      "handler": "invitations",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "MyAccessService#myPendingInvitations",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.rmIamOwnInvitations",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/invitations/versioned",
+      "operationId": "listVersionedInvitations",
+      "controller": "kz.rm.iam.IamAccessController",
+      "handler": "versionedInvitations",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantMemberEnrollmentService#pendingInvitations"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.listVersionedInvitations",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/profile",
+      "operationId": "rmIamProfile",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "profile",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 42,
+        "endLine": 44
+      },
+      "directInjectedCalls": [
+        "GlobalUserProfileService#myProfile",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P07.rmIamProfile",
+          "pageId": "IAM-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/sessions",
+      "operationId": "listOwnSessions",
+      "controller": "kz.rm.iam.IamSessionController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamSessionController.java",
+        "blob": "9c83891cc7b9a32aacdb1481f1e086bc76d4f108",
+        "startLine": 25,
+        "endLine": 27
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#mySessions"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P10.listOwnSessions",
+          "pageId": "IAM-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/iam/me/tenants",
+      "operationId": "rmIamOwnTenants",
+      "controller": "kz.rm.iam.IamAccessController",
+      "handler": "tenants",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "MyAccessService#myTenants",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P05.rmIamOwnTenants",
+          "pageId": "IAM-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-01",
+        "CORE-IAM-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmReportingManager",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 22,
+        "endLine": 24
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "ReportingHierarchyService#get"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P13.rmReportingManager",
+          "pageId": "ORG-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/audit-events",
+      "operationId": "rmIamAuditEvents",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "audit",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 81,
+        "endLine": 87
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#audit",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P20"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P20.rmIamAuditEvents",
+          "pageId": "ORG-P20",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/management-audit",
+      "operationId": "rmIamManagementAudit",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "managementAudit",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 49,
+        "endLine": 54
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#managementAudit",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P20"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P20.rmIamManagementAudit",
+          "pageId": "ORG-P20",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/access",
+      "operationId": "rmIamOwnEffectiveAccess",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "effective",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 36,
+        "endLine": 38
+      },
+      "directInjectedCalls": [
+        "MyAccessService#myEffectiveAccess",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P12.rmIamOwnEffectiveAccess",
+          "pageId": "ORG-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/me/roles",
+      "operationId": "rmIamOwnFunctionalRoles",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "ownRoles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 40,
+        "endLine": 42
+      },
+      "directInjectedCalls": [
+        "MyAccessService#myFunctionalRoles",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P12.rmIamOwnFunctionalRoles",
+          "pageId": "ORG-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members",
+      "operationId": "rmIamMembers",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 44,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantMemberEnrollmentService#list"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P06.rmIamMembers",
+          "pageId": "ORG-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}",
+      "operationId": "rmIamMemberDetail",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "member",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 29,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#member",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P07.rmIamMemberDetail",
+          "pageId": "ORG-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/effective-access",
+      "operationId": "rmIamMemberEffectiveAccess",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "effective",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#memberAccess",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P12"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P12.rmIamMemberEffectiveAccess",
+          "pageId": "ORG-P12",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/offboarding",
+      "operationId": "reviewOffboarding",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "offboarding",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 101,
+        "endLine": 110
+      },
+      "directInjectedCalls": [
+        "EmployeeResponsibilityRecoveryService#review",
+        "NativeSessionService#withActorAndAccounts"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P16"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P16.reviewOffboarding",
+          "pageId": "ORG-P16",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamPersonnel",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 33,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantEmployeeDirectory#get"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P07.rmIamPersonnel",
+          "pageId": "ORG-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/{userId}/warehouse-scopes",
+      "operationId": "rmIamMemberWarehouseScopes",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "memberScopes",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 56,
+        "endLine": 62
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#scopes",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P14.rmIamMemberWarehouseScopes",
+          "pageId": "ORG-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchMembers",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "members",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 20,
+        "endLine": 27
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#members",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P06.rmIamSearchMembers",
+          "pageId": "ORG-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}",
+      "operationId": "rmIamOwnershipDetail",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "ownership",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 76,
+        "endLine": 79
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#ownership",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P19.rmIamOwnershipDetail",
+          "pageId": "ORG-P19",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/ownership-transfers/current",
+      "operationId": "rmIamCurrentOwnership",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "current",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#ownership",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P19.rmIamCurrentOwnership",
+          "pageId": "ORG-P19",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamListRoles",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "list",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#listRoles"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P10.rmIamListRoles",
+          "pageId": "ORG-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions",
+      "operationId": "rmIamRolePermissions",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "grants",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 43,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#listGrants"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamRolePermissions",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments",
+      "operationId": "rmIamRoleAssignments",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "assignments",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 55,
+        "endLine": 57
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#listAssignments"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamRoleAssignments",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/assignments/page",
+      "operationId": "rmIamAssignmentsPage",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "assignments",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 43,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#assignments",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamAssignmentsPage",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/roles/page",
+      "operationId": "rmIamRolesPage",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "roles",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 37,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#roles",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P10.rmIamRolesPage",
+          "pageId": "ORG-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff",
+      "operationId": "rmIamWarehouseStaff",
+      "controller": "kz.rm.iam.IamManagementController",
+      "handler": "warehouseScopes",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamManagementController.java",
+        "blob": "bd09ba77de4218d9784711b1d858c56b5891e457",
+        "startLine": 64,
+        "endLine": 70
+      },
+      "directInjectedCalls": [
+        "IamManagementQueryService#scopes",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P14.rmIamWarehouseStaff",
+          "pageId": "ORG-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy",
+      "operationId": "getCurrencyPolicy",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+        "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+        "startLine": 31,
+        "endLine": 33
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantCurrencyPolicyService#get"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P01.getCurrencyPolicy",
+          "pageId": "FX-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FX-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/currency-policy/allowed",
+      "operationId": "getAllowedCurrencies",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "handler": "allowed",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+        "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantCurrencyPolicyService#listAllowed"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P02.getAllowedCurrencies",
+          "pageId": "FX-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FX-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations",
+      "operationId": "searchOrganizationLocations",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "search",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 36,
+        "endLine": 46
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#search",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.searchOrganizationLocations",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.searchOrganizationLocations",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.searchOrganizationLocations",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "GET /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "operationId": "getOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "get",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#get",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.getOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.getOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.getOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/login",
+      "operationId": "rmNativeLogin",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "login",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 57,
+        "endLine": 63
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#login",
+        "org.springframework.security.web.csrf.CookieCsrfTokenRepository#saveToken"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P01.rmNativeLogin",
+          "pageId": "IAM-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-01",
+        "CORE-IAM-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/logout",
+      "operationId": "rmNativeLogout",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "logout",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 65,
+        "endLine": 70
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#logout",
+        "org.springframework.security.web.csrf.CookieCsrfTokenRepository#saveToken"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P01.rmNativeLogout",
+          "pageId": "IAM-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-confirmations",
+      "operationId": "rmConfirmPasswordReset",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "confirmReset",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 76,
+        "endLine": 78
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#confirmReset"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P04.rmConfirmPasswordReset",
+          "pageId": "IAM-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/password-reset-requests",
+      "operationId": "rmRequestPasswordReset",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "reset",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 72,
+        "endLine": 74
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#requestReset"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P04"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P04.rmRequestPasswordReset",
+          "pageId": "IAM-P04",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/registrations",
+      "operationId": "rmRequestRegistration",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "register",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#register"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P02.rmRequestRegistration",
+          "pageId": "IAM-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/auth/registrations/verify",
+      "operationId": "rmVerifyRegistration",
+      "controller": "kz.rm.iam.IamAuthController",
+      "handler": "verify",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAuthController.java",
+        "blob": "b7d91b3774bae6917a417c3512570d3b83ed1ac0",
+        "startLine": 52,
+        "endLine": 55
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#confirmRegistration"
+      ],
+      "transport": "CSRF_ONLY",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P03"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P03.rmVerifyRegistration",
+          "pageId": "IAM-P03",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-confirmations",
+      "operationId": "rmIamConfirmEmailChange",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "confirmEmail",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 62,
+        "endLine": 64
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#confirmEmailChange"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P08.rmIamConfirmEmailChange",
+          "pageId": "IAM-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/email-change-requests",
+      "operationId": "rmIamRequestEmailChange",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "changeEmail",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 58,
+        "endLine": 60
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#requestEmailChange"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P08.rmIamRequestEmailChange",
+          "pageId": "IAM-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/invitation-code",
+      "operationId": "rmIamIssueInvitationCode",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "handler": "issue",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 25,
+        "endLine": 28
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantInvitationCodeService#issue"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.rmIamIssueInvitationCode",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/password/change",
+      "operationId": "rmIamChangePassword",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "password",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 54,
+        "endLine": 56
+      },
+      "directInjectedCalls": [
+        "NativeAuthHttpAdmission#changePassword"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P09.rmIamChangePassword",
+          "pageId": "IAM-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/tenants",
+      "operationId": "rmIamCreateTenant",
+      "controller": "kz.rm.iam.IamTenantController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamTenantController.java",
+        "blob": "fb248485257eb73afd998e5018abfe97141f0b52",
+        "startLine": 31,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SelfServiceTenantOnboardingService#createAdditionalTenant",
+        "SelfServiceTenantOnboardingService#createFirstTenant",
+        "TenantReadinessService#prepare"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P06.rmIamCreateTenant",
+          "pageId": "IAM-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-01",
+        "CORE-IAM-02",
+        "CORE-XD-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/iam/me/tenants/{tenantId}/select",
+      "operationId": "rmIamSelectTenant",
+      "controller": "kz.rm.iam.IamAccessController",
+      "handler": "select",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamAccessController.java",
+        "blob": "8fab6205ea4d100cf7a47aefbd9c1e3130fa296f",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "SelfServiceTenantOnboardingService#selectTenant"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P05.rmIamSelectTenant",
+          "pageId": "IAM-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations",
+      "operationId": "rmIamInviteMember",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "invite",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 48,
+        "endLine": 50
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantMemberEnrollmentService#invite"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P08.rmIamInviteMember",
+          "pageId": "ORG-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/accept",
+      "operationId": "acceptVersioned",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "acceptVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 68,
+        "endLine": 72
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantMemberEnrollmentService#acceptVersioned"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.acceptVersioned",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03",
+        "CORE-XD-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/{invitationId}/cancel",
+      "operationId": "cancelVersioned",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "cancelVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 74,
+        "endLine": 79
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantEmployeeSeparationService#cancelVersioned"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P09"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P09.cancelVersioned",
+          "pageId": "ORG-P09",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/accept",
+      "operationId": "rmIamAcceptInvitation",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "accept",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 52,
+        "endLine": 54
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantMemberEnrollmentService#accept"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P11.rmIamAcceptInvitation",
+          "pageId": "IAM-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/redeem-code",
+      "operationId": "rmIamRedeemInvitationCode",
+      "controller": "kz.rm.iam.IamInvitationCodeController",
+      "handler": "redeem",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamInvitationCodeController.java",
+        "blob": "f5efee11ff4e290a85ffbca193bb9ad1977a72c8",
+        "startLine": 35,
+        "endLine": 39
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantInvitationCodeService#participants",
+        "TenantInvitationCodeService#redeem"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P08.rmIamRedeemInvitationCode",
+          "pageId": "ORG-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/invitations/versioned",
+      "operationId": "inviteVersioned",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "inviteVersioned",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 62,
+        "endLine": 66
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantMemberEnrollmentService#inviteVersioned"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P08"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P08.inviteVersioned",
+          "pageId": "ORG-P08",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03",
+        "CORE-XD-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/offboard",
+      "operationId": "offboardMember",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "offboard",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 81,
+        "endLine": 85
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantEmployeeSeparationService#offboard"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P16"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P16.offboardMember",
+          "pageId": "ORG-P16",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-04"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/rehire",
+      "operationId": "rehireMember",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "rehire",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 88,
+        "endLine": 92
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantMemberEnrollmentService#rehire"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P18"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P18.rehireMember",
+          "pageId": "ORG-P18",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/restore",
+      "operationId": "rmIamRestoreMember",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "restore",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 117,
+        "endLine": 120
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantAccessStatusService#restoreMember"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P15"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P15.rmIamRestoreMember",
+          "pageId": "ORG-P15",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/{userId}/suspend",
+      "operationId": "rmIamSuspendMember",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "suspend",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 112,
+        "endLine": 115
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantAccessStatusService#suspendMember"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P15"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P15.rmIamSuspendMember",
+          "pageId": "ORG-P15",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/members/search",
+      "operationId": "rmIamSearchPersonnel",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "handler": "search",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 42,
+        "endLine": 45
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantEmployeeDirectory#search"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P06"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P06.rmIamSearchPersonnel",
+          "pageId": "ORG-P06",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers",
+      "operationId": "rmIamRequestOwnership",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "handler": "request",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 28,
+        "endLine": 30
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantOwnershipTransferService#requestTransfer"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P19.rmIamRequestOwnership",
+          "pageId": "ORG-P19",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/ownership-transfers/{requestId}/accept",
+      "operationId": "rmIamAcceptOwnership",
+      "controller": "kz.rm.iam.IamOwnershipController",
+      "handler": "accept",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamOwnershipController.java",
+        "blob": "f7c078fa2f44bd5393faa0082c70f9f2abc23d4b",
+        "startLine": 32,
+        "endLine": 35
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "TenantOwnershipTransferService#acceptTransfer",
+        "TenantOwnershipTransferService#participatingAccounts"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P19"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P19.rmIamAcceptOwnership",
+          "pageId": "ORG-P19",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/readiness/prepare",
+      "operationId": "rmIamPrepareReadiness",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "handler": "prepare",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantReadinessService#prepare"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P07.rmIamPrepareReadiness",
+          "pageId": "ORG-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/restore",
+      "operationId": "rmIamRestoreTenant",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "restoreTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 127,
+        "endLine": 130
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantAccessStatusService#restoreTenant"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ADM-P01"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/roles",
+      "operationId": "rmIamCreateRole",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#createRole"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P10.rmIamCreateRole",
+          "pageId": "ORG-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/iam/suspend",
+      "operationId": "rmIamSuspendTenant",
+      "controller": "kz.rm.iam.IamMemberController",
+      "handler": "suspendTenant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamMemberController.java",
+        "blob": "ea2408f768029e1503fbe077405b897c133d58a5",
+        "startLine": 122,
+        "endLine": 125
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantAccessStatusService#suspendTenant"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ADM-P01"
+      ],
+      "actions": [],
+      "bsrCandidateIds": [],
+      "disposition": "DECISION_REQUIRED",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/currency-policy/initialize",
+      "operationId": "initializeCurrencyPolicy",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "handler": "initialize",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+        "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+        "startLine": 35,
+        "endLine": 37
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantCurrencyPolicyService#initialize"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P01.initializeCurrencyPolicy",
+          "pageId": "FX-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations",
+      "operationId": "createOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "create",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 53,
+        "endLine": 56
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#create",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.createOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.createOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.createOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/close",
+      "operationId": "closeOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "close",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 74,
+        "endLine": 77
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#close",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.closeOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.closeOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.closeOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01",
+        "CORE-ORG-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/deactivate",
+      "operationId": "deactivateOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "deactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 64,
+        "endLine": 67
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#deactivate",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.deactivateOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.deactivateOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.deactivateOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01",
+        "CORE-ORG-02"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "POST /api/v1/tenants/{tenantId}/organization/locations/{locationId}/reactivate",
+      "operationId": "reactivateOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "reactivate",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 69,
+        "endLine": 72
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#reactivate",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.reactivateOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.reactivateOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.reactivateOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/iam/me/profile",
+      "operationId": "rmIamSaveProfile",
+      "controller": "kz.rm.iam.IamProfileController",
+      "handler": "save",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamProfileController.java",
+        "blob": "7ef36e87ef29f5c6088a1398be0f4df8bdb7d620",
+        "startLine": 46,
+        "endLine": 48
+      },
+      "directInjectedCalls": [
+        "GlobalUserProfileService#saveOwnProfile",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "IAM-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "IAM-P07.rmIamSaveProfile",
+          "pageId": "IAM-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/employees/{userId}/manager",
+      "operationId": "rmAssignReportingManager",
+      "controller": "kz.rm.iam.ReportingHierarchyController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/ReportingHierarchyController.java",
+        "blob": "1cd574a23233ae899c44962ef5e713f1e8bced85",
+        "startLine": 26,
+        "endLine": 31
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "ReportingHierarchyService#setManager"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P13"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P13.rmAssignReportingManager",
+          "pageId": "ORG-P13",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/members/{userId}/personnel",
+      "operationId": "rmIamSavePersonnel",
+      "controller": "kz.rm.iam.IamEmployeeController",
+      "handler": "save",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamEmployeeController.java",
+        "blob": "91bbceeb25536de2f241a8a7b5a05093b90fc1d7",
+        "startLine": 37,
+        "endLine": 40
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantEmployeeDirectory#save"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P07"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P07.rmIamSavePersonnel",
+          "pageId": "ORG-P07",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/active",
+      "operationId": "rmIamSetRoleActive",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "active",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 39,
+        "endLine": 41
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#activateRole"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P10"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P10.rmIamSetRoleActive",
+          "pageId": "ORG-P10",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/members/{userId}",
+      "operationId": "rmIamAssignRole",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 59,
+        "endLine": 61
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "VerifiedTenantRoleCommands#assign"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamAssignRole",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/own-working-role",
+      "operationId": "rmIamAssignOwnRole",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "own",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 67,
+        "endLine": 69
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#assignOwnWorkingRole"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamAssignOwnRole",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/roles/{roleId}/permissions/{permission}",
+      "operationId": "rmIamGrantPermission",
+      "controller": "kz.rm.iam.IamRoleController",
+      "handler": "grant",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamRoleController.java",
+        "blob": "3f9c4cfe107f56fdc05aac68d962b71f766485f7",
+        "startLine": 47,
+        "endLine": 49
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "VerifiedTenantRoleCommands#grant"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P11"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P11.rmIamGrantPermission",
+          "pageId": "ORG-P11",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-03"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/iam/warehouses/{warehouseId}/staff/{userId}",
+      "operationId": "rmIamAssignWarehouseStaff",
+      "controller": "kz.rm.iam.IamWarehouseScopeController",
+      "handler": "assign",
+      "source": {
+        "path": "src/main/java/kz/rm/iam/IamWarehouseScopeController.java",
+        "blob": "30bf7ea4100533007f670cbce88ddf22c951ae25",
+        "startLine": 27,
+        "endLine": 29
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActorAndAccounts",
+        "WarehouseStaffScopeService#assign"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P14"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P14.rmIamAssignWarehouseStaff",
+          "pageId": "ORG-P14",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-IAM-06"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/allowed/{currency}/{purpose}",
+      "operationId": "setAllowedCurrency",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "handler": "set",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+        "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+        "startLine": 43,
+        "endLine": 47
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantCurrencyPolicyService#setCurrencyEnabled"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P02"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P02.setAllowedCurrency",
+          "pageId": "FX-P02",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "BSR-FX-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/currency-policy/pricing-anchors/{currency}",
+      "operationId": "setPricingAnchor",
+      "controller": "kz.rm.organization.OrganizationCurrencyPolicyController",
+      "handler": "anchor",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationCurrencyPolicyController.java",
+        "blob": "a2aa069548b1d833bb46f6b6f565aaf1d2ffb1b6",
+        "startLine": 49,
+        "endLine": 53
+      },
+      "directInjectedCalls": [
+        "NativeSessionService#withActor",
+        "TenantCurrencyPolicyService#setPricingAnchorEnabled"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "FX-P01"
+      ],
+      "actions": [
+        {
+          "actionId": "FX-P01.setPricingAnchor",
+          "pageId": "FX-P01",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    },
+    {
+      "key": "PUT /api/v1/tenants/{tenantId}/organization/locations/{locationId}",
+      "operationId": "updateOrganizationLocation",
+      "controller": "kz.rm.organization.OrganizationLocationController",
+      "handler": "update",
+      "source": {
+        "path": "src/main/java/kz/rm/organization/OrganizationLocationController.java",
+        "blob": "e31f092c81866b0151b4cefaa4fa71127d73aba9",
+        "startLine": 58,
+        "endLine": 62
+      },
+      "directInjectedCalls": [
+        "AuthenticatedOrganizationLocations#update",
+        "NativeSessionService#withActor"
+      ],
+      "transport": "SESSION",
+      "ownerPolicy": "NOT_ASSERTED",
+      "transaction": "NOT_ASSERTED",
+      "pageIds": [
+        "ORG-P03",
+        "ORG-P04",
+        "ORG-P05"
+      ],
+      "actions": [
+        {
+          "actionId": "ORG-P03.updateOrganizationLocation",
+          "pageId": "ORG-P03",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P04.updateOrganizationLocation",
+          "pageId": "ORG-P04",
+          "enabled": false
+        },
+        {
+          "actionId": "ORG-P05.updateOrganizationLocation",
+          "pageId": "ORG-P05",
+          "enabled": false
+        }
+      ],
+      "bsrCandidateIds": [
+        "CORE-ORG-01"
+      ],
+      "disposition": "PAGE_ACTION_CANDIDATE",
+      "semanticStatus": "PARTIAL_SOURCE_ADAPTER_REVIEW",
+      "runtime": "NOT_ASSERTED",
+      "frontendEnabled": false
+    }
+  ]
+}

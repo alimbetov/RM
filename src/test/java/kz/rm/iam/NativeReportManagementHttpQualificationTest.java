@@ -55,6 +55,7 @@ class NativeReportManagementHttpQualificationTest {
         var owner=registeredSession("192.0.2.221");
         var recipient=registeredSession("192.0.2.222");
         kz.rm.intelligence.ReportDispatchEvidence.verify(context,mvc,owner,recipient,csrfCookie(),ORIGIN);
+        kz.rm.http.TechnicalInventoryRuntimeExport.export(context,"native-report-management",java.nio.file.Path.of("target/rm-technical-inventory/native-report-management.json"));
     }
     private Cookie registeredSession(String source) throws Exception {
         String email="fc-http-"+UUID.randomUUID()+"@example.kz",password="long http password 123";

@@ -26,3 +26,7 @@ node scripts/qualification/rm_inventory.mjs collect --ref f02cc120c17ff4713fa04f
 node scripts/qualification/rm_inventory.mjs validate --snapshot /tmp/rm-inventory-full.json
 ```
 Validation now rejects incomplete scans and unexpected admission claims. JSON Schema v1 is a structural contract candidate; direct JS checks additionally enforce coverage and refs. The validator intentionally rejects the initial partial snapshot. Full runtime profile, recursive Java DTO and owner RBAC proof remain OPEN. Feature Freeze ACTIVE; FAS 106 unchanged.
+
+## INV-R1A.3 / R2A source slice
+
+[Checkpoint](checkpoints/INV-R1A.3-R2A.1.json), [adapter review](review/iam/iam-organization-adapters.json), [partial owner policy review](review/iam/iam-organization-owner-policy.json), [BSR candidate crosswalk](review/iam/iam-organization-bsr-candidates.json). Runtime exporter is test-only and wired into three existing qualification tests; actual Maven execution remains pending. See [report](../reviews/RM-GAZ-TECHNICAL-INVENTORY-R1A.3-R2A.1.md).
