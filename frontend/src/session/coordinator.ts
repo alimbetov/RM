@@ -239,7 +239,7 @@ export function createSessionCoordinator(api:SessionApi) {
       // including empty queues. Only a successful live read admits the location.
       for(const warehouse of candidates){
         try{await api.pickingQueue(t,warehouse,0);if(k!==epoch)return null;eligible.add(warehouse);}
-        catch(error){if(k!==epoch)return null;if((error as {kind?:string})?.kind!=='denied')throw error;}
+        catch(error){if(k!==epoch)return null;if(failureOf(error)!=='denied')throw error;}
       }
     }
     return Object.freeze({rows:freezePage(rows),eligible:Object.freeze([...eligible])});

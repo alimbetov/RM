@@ -206,3 +206,39 @@ test('receipt selector intersects active own scope with active warehouse and pub
  await c.refresh();await c.select('a');await c.loadInventory(0,false,null,null,null,0);
  assert.deepEqual(c.getSnapshot().business.eligibleLocations,['w']);assert.equal(c.getSnapshot().business.products.items[0].id,'sku');
 });
+
+const operationalPermissions=['SALES_ORDER_READ','INVENTORY_STOCK_READ','ORGANIZATION_LOCATION_READ'];
+function ordinaryWarehouseFixture(probe){
+ const worker={...a,membershipRole:'MEMBER'};
+ return createSessionCoordinator(api({tenants:async()=>[worker],selectTenant:async()=>worker,
+   myAccess:async()=>({...rbMy,membershipRole:'MEMBER',permissions:[...operationalPermissions]}),
+   orders:async()=>businessPage(),warehouses:async()=>businessPage([
+     {id:'w',name:'Warehouse',status:'ACTIVE',rowVersion:0},
+     {id:'other',name:'Other',status:'ACTIVE',rowVersion:0},
+     {id:'closed',name:'Closed',status:'ARCHIVED',rowVersion:1}]),
+   memberScopes:async()=>{throw Error('ordinary staff must not call IAM administration')},
+   pickingQueue:probe}));
+}
+test('ordinary warehouse selector admits an empty authorized queue, excludes denied and inactive locations',async()=>{
+ const calls=[];const c=ordinaryWarehouseFixture(async(t,w,page)=>{
+   calls.push([t,w,page]);if(w==='other')throw new IamFailure('denied',403);return [];
+ });
+ await c.refresh();await c.select('a');await c.loadSales();await c.loadSalesWarehouses();
+ assert.equal(c.getSnapshot().phase,'selected');assert.deepEqual(c.getSnapshot().business.warehouses.eligible,['w']);
+ assert.deepEqual(calls,[['a','w',0],['a','other',0]]);
+});
+test('ordinary warehouse selector propagates rate limits instead of presenting incomplete discovery as success',async()=>{
+ const c=ordinaryWarehouseFixture(async()=>{throw new IamFailure('rate-limit',429)});
+ await c.refresh();await c.select('a');await c.loadSales();await c.loadSalesWarehouses();
+ assert.equal(c.getSnapshot().failure,'rate-limit');assert.equal(c.getSnapshot().business,null);
+});
+test('ordinary warehouse selector checks revocation again before opening cached eligible warehouse',async()=>{
+ let active=true,calls=0;const c=ordinaryWarehouseFixture(async(t,w)=>{
+   calls++;if(w!=='w'||!active)throw new IamFailure('denied',403);return [];
+ });
+ await c.refresh();await c.select('a');await c.loadSales();await c.loadSalesWarehouses();
+ assert.deepEqual(c.getSnapshot().business.warehouses.eligible,['w']);active=false;
+ await c.loadSalesWarehouses(0,'w');
+ assert.equal(c.getSnapshot().failure,'denied');assert.equal(c.getSnapshot().business,null);
+ assert.equal(calls,4);
+});
