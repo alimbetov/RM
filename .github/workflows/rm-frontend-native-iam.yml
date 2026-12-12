@@ -237,3 +237,131 @@ jobs:
           name: rm-fe-iam-security-${{ github.sha }}-${{ github.run_attempt }}
           path: target/rm-fe-iam-security/
           if-no-files-found: error
+
+  dependency-remediation-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Resolve reviewed Vite patch in isolated candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/rm-fe-iam-remediation
+          git rev-parse HEAD > target/rm-fe-iam-remediation/sha.txt
+          sha256sum frontend/package-lock.json > target/rm-fe-iam-remediation/baseline-lock.sha256
+          cp -a frontend "$RUNNER_TEMP/rm-fe-iam-remediation"
+          cd "$RUNNER_TEMP/rm-fe-iam-remediation"
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vite@7.3.8
+          npm update esbuild --package-lock-only --ignore-scripts
+          out="$GITHUB_WORKSPACE/target/rm-fe-iam-remediation"
+          cp package.json package-lock.json "$out/"
+          sha256sum package.json package-lock.json > "$out/candidate.sha256"
+          node --version > "$out/node.txt"
+          npm --version > "$out/npm.txt"
+          npm ci
+          npm test | tee "$out/fixtures.tap"
+          VITE_RM_NATIVE_QUALIFICATION=true npm run build
+          set +e
+          npm audit --json > "$out/audit-all.json"
+          npm audit --omit=dev --json > "$out/audit-runtime.json"
+          set -e
+          python3 - "$out" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          for scope in ('all','runtime'):
+              data=json.loads((root/f'audit-{scope}.json').read_text())
+              counts=data.get('metadata',{}).get('vulnerabilities',{})
+              keys=('info','low','moderate','high','critical','total')
+              if 'error' in data or not isinstance(data.get('vulnerabilities'),dict) or any(type(counts.get(k)) is not int or counts[k]<0 for k in keys):
+                  raise SystemExit('Invalid audit: '+scope)
+              if counts['total']!=sum(counts[k] for k in keys[:-1]):
+                  raise SystemExit('Inconsistent audit: '+scope)
+              print(scope,counts)
+              if counts['high'] or counts['critical'] or (scope=='runtime' and counts['total']):
+                  raise SystemExit('Unresolved dependency security findings: '+scope)
+          PY
+          cd "$GITHUB_WORKSPACE"
+          git diff --exit-code -- frontend/package.json frontend/package-lock.json
+      - name: Publish candidate only (not canonical)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-fe-iam-remediation-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-fe-iam-remediation/
+          if-no-files-found: error
+  independent-iam-bsr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      SPRING_PROFILES_ACTIVE: test
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      RM_IAM_NATIVE_SESSION_KEY_BASE64: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+      RM_IAM_NATIVE_RATE_KEY_BASE64: BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=
+      RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=
+      RM_IAM_PHONE_LOOKUP_KEY_BASE64: BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Independent PostgreSQL IAM owner and revocation qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/rm-fe-iam-bsr
+          git rev-parse HEAD > target/rm-fe-iam-bsr/sha.txt
+          PGPASSWORD="$RM_TEST_DB_PASSWORD" psql -h localhost -U rm -d rm_test -Atc 'show server_version' > target/rm-fe-iam-bsr/postgres.txt
+          grep -E '^17\.' target/rm-fe-iam-bsr/postgres.txt
+          mvn -B -ntp -Dspring.profiles.active=test '-Dtest=IamNativeRegistrationQualificationTest,TenantRbacQualificationTest,TenantRbacRevocationQualificationTest,IamAdminOwnerGovernanceQualificationTest,IamNativeHttpQualificationTest#anonymousOriginAndCsrfAreEnforced+loginCookieTenantReadAndLogout+recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions+invitationCodeRevocationRotationExpiryAndTenantBinding+enterpriseVersionedInvitationAndDomainAdmission+nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp+concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce' test
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, xml.etree.ElementTree as ET
+          names={'IamNativeRegistrationQualificationTest':28,'TenantRbacQualificationTest':8,'TenantRbacRevocationQualificationTest':11,'IamAdminOwnerGovernanceQualificationTest':18,'IamNativeHttpQualificationTest':7}
+          found={}
+          for p in Path('target/surefire-reports').glob('TEST-kz.rm.iam.*.xml'):
+              name=p.stem.split('.')[-1]
+              if name not in names: continue
+              e=ET.parse(p).getroot()
+              found[name]={k:int(e.attrib[k]) for k in ('tests','failures','errors','skipped')}
+          Path('target/rm-fe-iam-bsr/summary.json').write_text(json.dumps(found,indent=2)+'\n')
+          assert set(found)==set(names),found
+          for n,c in found.items():
+              assert c['tests']>=names[n] and not any(c[k] for k in ('failures','errors','skipped')),(n,c)
+          print('Independent IAM selected suite:',sum(c['tests'] for c in found.values()),'PASS')
+          PY
+      - name: Publish non-secret independent evidence summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-fe-iam-bsr-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-fe-iam-bsr/
+          if-no-files-found: error

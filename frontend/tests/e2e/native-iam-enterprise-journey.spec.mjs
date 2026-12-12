@@ -107,10 +107,47 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();
     await button(employee,'Загрузить полномочия').click();
     await expect(employee.getByRole('region',{name:'Мой эффективный доступ'})).not.toContainText('CRM_READ');
+    // A second real enterprise, owned by the same owner but inaccessible to employee.
+    await create.getByLabel('Юридическое название').fill('Browser Foreign LLP');
+    await create.getByLabel('Отображаемое название').fill('Browser Foreign');
+    await button(create,'Создать предприятие').click();
+    await expect(owner.getByTestId('tenant-choice')).toHaveCount(2);
+    await choose(owner,'Browser Foreign');
+    const two=await call(owner,'iam/me/tenants');
+    expect(two.status).toBe(200);
+    const foreign=two.body.find(t=>t.displayName==='Browser Foreign')?.tenantId;
+    expect(typeof foreign==='string'&&foreign!==tenant).toBe(true);
+    const foreignIam='tenants/'+foreign+'/iam/';
+    const foreignBefore=await call(owner,foreignIam+'roles');
+    expect(foreignBefore.status).toBe(200);
+    expect((await call(employee,foreignIam+'me/access')).status).toBe(403);
+    expect((await call(employee,foreignIam+'members/search?page=0&size=20')).status).toBe(403);
+    expect((await call(employee,foreignIam+'roles','POST',{code:'DENIED_ROLE',displayName:'Denied'})).status).toBe(403);
+    const foreignAfter=await call(owner,foreignIam+'roles');
+    expect(foreignAfter.status).toBe(200);
+    expect(foreignAfter.body).toEqual(foreignBefore.body);
+    await button(employee,'Проверить сессию').click();
+    await expect(employee.getByTestId('tenant-choice')).toHaveCount(1);
+    await expect(employee.getByTestId('tenant-choice')).not.toContainText('Browser Foreign');
+    await choose(employee,'Browser Qualification');
+    // Retain the disposable cookie only in memory, never log or persist its value.
+    const saved=(await employeeContext.cookies()).find(c=>c.name==='__Host-rm-session');
+    expect(Boolean(saved?.value&&saved.secure&&saved.httpOnly)).toBe(true);
     const second=await employeeContext.newPage();await second.goto(new URL('app/#iam-qualification',baseURL).href);
     await button(second,'Проверить сессию').click();await expect(phase(second)).toHaveText('ready');
     await button(employee,'Выйти').click();await expect(phase(employee)).toHaveText('anonymous');
     await button(second,'Проверить сессию').click();await expect(phase(second)).toHaveText('anonymous');
+    const replay=await browser.newContext({ignoreHTTPSErrors:false});
+    try {
+      await replay.addCookies([saved]);
+      const response=await replay.request.get(new URL('api/v1/iam/me/tenants',baseURL).href);
+      expect(response.status()).toBe(401);
+      const stale=await replay.newPage();
+      await stale.goto(new URL('app/#iam-qualification',baseURL).href);
+      await button(stale,'Проверить сессию').click();
+      await expect(phase(stale)).toHaveText('anonymous');
+      await expect(stale.getByTestId('tenant-choice')).toHaveCount(0);
+    }finally{await replay.close();}
     expect(errors).toEqual([]);
     expect(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }finally{await employeeContext.close();await ownerContext.close();}
