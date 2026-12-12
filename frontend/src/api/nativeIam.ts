@@ -8,7 +8,9 @@ export type TenantDraft = {tenantId:string;legalName:string;displayName:string;c
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
 export class IamFailure extends Error {
-  constructor(readonly kind:IamFailureKind,readonly status:number|null=null) {super(kind);this.name='IamFailure';}
+  readonly kind:IamFailureKind;
+  readonly status:number|null;
+  constructor(kind:IamFailureKind,status:number|null=null) {super(kind);this.name='IamFailure';this.kind=kind;this.status=status;}
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isObject(x:unknown):x is Record<string,unknown>{return typeof x==='object'&&x!==null&&!Array.isArray(x)}
