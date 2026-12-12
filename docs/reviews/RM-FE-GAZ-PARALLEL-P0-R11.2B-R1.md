@@ -1,0 +1,9 @@
+# R11.2B-R1 — Typed negative commerce conflict and static source reconciliation
+
+Parent 97c56a8bcd41a6573059368d29c6b23a0d246a22. Actual push workflows 23/26 successful; Frontend 5/6; fixtures 99/99 (job 150693403692); selected independent PostgreSQL 90/90, zero skipped (job 150693403792). Integrated job 150693403844 emitted PICKER_ASSIGN_REASSIGN_REVOKE, MULTI_LINE_RESERVATION_AND_RELEASE and STALE_MULTI_LINE_PRICE_REJECTED, then failed at the insufficient-confirm status predicate. The actual status was not logged. Source review establishes generic IllegalStateException on insufficient available stock and global 500 mapping.
+
+Candidate changes: a dedicated InventoryReservationConflict preserves the original diagnostic and rollback semantics; safe RFC 9457 409 INSUFFICIENT_AVAILABLE_INVENTORY only for the availability predicate. Unknown invariant errors remain 500. Browser shortage is forced onto the second UUID-ordered SKU; expect exact 409 and machine code plus unchanged order, events, reservations and stock. Existing PostgreSQL negative assertions strengthened without adding test identities.
+
+Intelligence source inventory: reviewed exact additive diffs of pom.xml (opt-in frontend profile) and InventoryTransferStocktakeQualificationTest.java (ordered transfer/write-off PostgreSQL race); prior fingerprints preserved. InventoryReservationService fingerprint changed only for the typed exception. Source inventory runtime remains NOT_EXECUTED/HOLD.
+
+Outstanding: fresh Exact-SHA CI; pg-2/pg-3 identity/outcome drift (jobs 150693403909/150693403997), raw identity reconciliation, no change to expected outcomes; React price reconfirmation, ordinary non-owner warehouse workspace, actual quarantine RESTOCK/DISPOSE, IAM shell and storefront P1. No canonical FAS promotion, no backend feature expansion, no main/production changes. Candidate only.

@@ -591,7 +591,15 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const unchangedStock=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(unchangedStock.status).toBe(200);expect(unchangedStock.body).toEqual(multiReleased.body);
     console.log('RM_COMMERCE_ACCEPTED STALE_MULTI_LINE_PRICE_REJECTED');
-    const insufficientBody={...multiBody,requestKey:crypto.randomUUID(),lines:multiBody.lines.map(l=>l.offerId===lineTwo.offerId?{...l,quantity:8,expectedOfferVersion:repriced.body.rowVersion}:l)};
+    // PostgreSQL reserves in catalog_item_id_snapshot UUID order. Force the
+    // insufficient SKU to be the second lock, so rollback undoes a real first write.
+    expect(typeof lineOne.catalogItemId).toBe('string');
+    expect(typeof lineTwo.catalogItemId).toBe('string');
+    expect(lineOne.catalogItemId).not.toBe(lineTwo.catalogItemId);
+    const shortageLine=lineOne.catalogItemId<lineTwo.catalogItemId?lineTwo:lineOne;
+    const insufficientBody={...multiBody,requestKey:crypto.randomUUID(),lines:multiBody.lines.map(l=>({...l,
+      quantity:l.offerId===shortageLine.offerId?(shortageLine.offerId===lineOne.offerId?10:8):l.quantity,
+      expectedOfferVersion:l.offerId===lineTwo.offerId?repriced.body.rowVersion:l.expectedOfferVersion}))};
     const insufficient=await call(owner,orderPath,'POST',insufficientBody);
     expect(insufficient.status).toBe(200);
     const insufficientId=insufficient.body.order.orderId;
@@ -601,7 +609,8 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const eventsBefore=await call(owner,insufficientPath+'/events?page=0&size=20');
     expect(eventsBefore.status).toBe(200);
     const refused=await call(owner,insufficientPath+'/confirm','POST',{warehouseId:warehouse.body.id});
-    expect([400,409].includes(refused.status)).toBe(true);
+    expect(refused.status,'Insufficient inventory must be a typed HTTP conflict').toBe(409);
+    expect(refused.body?.code).toBe('INSUFFICIENT_AVAILABLE_INVENTORY');
     const postConfirm=await call(owner,insufficientPath);
     expect(postConfirm.status).toBe(200);expect(postConfirm.body).toEqual(preConfirm.body);
     const noReservations=await call(owner,'tenants/'+tenant+'/inventory/reservations?orderId='+insufficientId+'&page=0&size=20');

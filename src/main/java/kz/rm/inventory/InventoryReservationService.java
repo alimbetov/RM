@@ -84,7 +84,7 @@ public class InventoryReservationService {
         stockEligibility.requireReservable(tenantId,locationId,itemId);
         Stock stock=lockStock(tenantId,locationId,itemId);
         if(stock.onHand().subtract(stock.reserved()).compareTo(quantity)<0)
-            throw new IllegalStateException("Insufficient available inventory");
+            throw new InventoryReservationConflict();
         int updated=jdbc.update("""
             UPDATE crm.inv_stock_balance SET reserved=reserved+?,row_version=row_version+1
             WHERE tenant_id=? AND location_id=? AND item_id=?

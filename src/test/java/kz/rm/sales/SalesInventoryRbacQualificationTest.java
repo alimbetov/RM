@@ -295,7 +295,8 @@ class SalesInventoryRbacQualificationTest {
         UUID id=order(c,3);
         allow(c,DomainPermission.SALES_ORDER_CONFIRM,DomainPermission.INVENTORY_RESERVE);
         assertThatThrownBy(()->commands.confirm(c.staff(),c.tenant(),id,c.location()))
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(kz.rm.inventory.InventoryReservationConflict.class)
+            .hasMessage("Insufficient available inventory");
         assertThat(status(c,id)).isEqualTo("PLACED");
         assertThat(scalar(c,"reserved")).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("""
@@ -454,7 +455,7 @@ class SalesInventoryRbacQualificationTest {
         try(var issuer=new JourneySignedActorFixture()){
             var staff=issuer.resolve(jdbc,users,c.staff());
             assertThatThrownBy(()->authenticatedCommands.confirm(staff,c.tenant(),failed,c.location()))
-                .isInstanceOf(IllegalStateException.class).hasMessage("Insufficient available inventory");
+                .isInstanceOf(kz.rm.inventory.InventoryReservationConflict.class).hasMessage("Insufficient available inventory");
         }
         assertThat(JourneySqlEvidence.orderAndStock(jdbc,c.tenant(),failed,c.location(),c.item())).isEqualTo(before);
         assertThat(jdbc.queryForList("SELECT item_id,on_hand,reserved,row_version FROM crm.inv_stock_balance WHERE tenant_id=? ORDER BY item_id",c.tenant())).isEqualTo(balancesBefore);

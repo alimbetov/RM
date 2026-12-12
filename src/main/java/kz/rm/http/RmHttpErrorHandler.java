@@ -83,6 +83,10 @@ public class RmHttpErrorHandler {
     ResponseEntity<ProblemDetail> fxAutoConflict(kz.rm.fx.auto.FxAutoConflictException error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
     }
+    @ExceptionHandler(kz.rm.inventory.InventoryReservationConflict.class)
+    ResponseEntity<ProblemDetail> inventoryReservationConflict(kz.rm.inventory.InventoryReservationConflict error){
+        return RmProblems.response(HttpStatus.CONFLICT,error.code());
+    }
     @ExceptionHandler(kz.rm.inventory.InventoryStocktakeConflict.class)
     ResponseEntity<ProblemDetail> stocktakeConflict(kz.rm.inventory.InventoryStocktakeConflict error){
         return RmProblems.response(HttpStatus.CONFLICT,error.code().name());
