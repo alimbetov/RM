@@ -315,3 +315,26 @@ test('picking incident fences commands and reverse picked lines',async()=>{
  const p=await client.pickingProgress(id,id,org);assert.equal(p.incidentOpen,true);
  await assert.rejects(client.changePicking(id,id,org,p,{kind:'ready'},'stable-key'),{kind:'invalid'});
 });
+
+test('pickup preview is bound to order and warehouse, completion requires explicit confirmation',async()=>{
+ const proof='A'.repeat(43), preview={orderId:org,warehouseId:id,status:'READY_FOR_PICKUP',lines:1,expiresAt:taskFixture.dueAt,rowVersion:5};
+ const {client,calls}=fixture([csrf(),json(preview),csrf(),json({handoverId:id,orderId:org,warehouseId:id,status:'COMPLETED',fulfilledLines:1,completedAt:taskFixture.dueAt})]);
+ const p=await client.previewPickup(id,id,org,proof);
+ await assert.rejects(client.completePickup(id,p,proof,false,'stable-key'),{kind:'invalid'});
+ const receipt=await client.completePickup(id,p,proof,true,'stable-key');
+ assert.equal(receipt.status,'COMPLETED');assert.equal(calls[3].path,'/rm/api/v1/tenants/'+id+'/sales/warehouses/'+id+'/handover/complete');
+ assert.deepEqual(JSON.parse(calls[3].init.body),{rawProof:proof,explicitConfirm:true,expectedVersion:5,requestKey:'stable-key'});
+ assert.equal(Object.hasOwn(p,'rawProof'),false);
+});
+test('buyer checkout uses native buyer namespace and exact accepted version and price',async()=>{
+ const ref='A'.repeat(32);const {client,calls}=fixture([csrf(),json({order:{orderId:org,tenantId:id,status:'PLACED'}})]);
+ const r=await client.checkoutBuyer(ref,2,4,125.5,'stable-key');assert.equal(r.orderId,org);
+ assert.equal(calls[1].path,'/rm/api/v1/buyer/checkout/qr');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{publicRef:ref,quantity:2,acceptedOfferVersion:4,acceptedUnitPrice:125.5,currency:'KZT',requestKey:'stable-key'});
+});
+test('buyer proof must be exact opaque credential',async()=>{
+ const ref='A'.repeat(32);const {client,calls}=fixture([csrf(),json({rawProof:'B'.repeat(43),expiresAt:taskFixture.dueAt,generation:1}),csrf(),json({rawProof:'bad',expiresAt:taskFixture.dueAt,generation:2})]);
+ assert.equal((await client.issueBuyerProof(ref,'stable-key')).generation,1);
+ assert.equal(calls[1].path,'/rm/api/v1/buyer/orders/by-qr/'+ref+'/pickup-proof');
+ await assert.rejects(client.issueBuyerProof(ref,'another-key'),{kind:'unknown-outcome'});
+});

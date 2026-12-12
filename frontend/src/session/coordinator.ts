@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, Reservation, PickingQueueRow, PickProgress, PickCommand, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'|'createManualOrder'|'orderReservations'|'changeOrder'|'pickingQueue'|'pickingProgress'|'changePicking'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, Reservation, PickingQueueRow, PickProgress, PickCommand, PickupPreview, PickupReceipt, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'|'createManualOrder'|'orderReservations'|'changeOrder'|'pickingQueue'|'pickingProgress'|'changePicking'|'previewPickup'|'completePickup'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -25,7 +25,7 @@ type InventoryView=Readonly<{kind:'inventory';permissions:readonly string[];list
 type ManualContact=Readonly<{id:string;name:string|null;rowVersion:number}>;
 type ManualSelector=Readonly<{customers:ReadPage<CustomerSummary>;products:ReadPage<CatalogItem>;customerId:string|null;itemId:string|null;contacts:ReadPage<ManualContact>|null;offers:ReadPage<StoreOffer>|null}>;
 type SalesWarehouse=Readonly<{rows:ReadPage<Warehouse>;eligible:readonly string[]}>;
-type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;picking:Readonly<{orderId:string;warehouseId:string;actorId:string;progress:PickProgress}>|null;confirmed:boolean}>;
+type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;picking:Readonly<{orderId:string;warehouseId:string;actorId:string;progress:PickProgress}>|null;pickup:Readonly<PickupPreview>|null;handover:Readonly<PickupReceipt>|null;confirmed:boolean}>;
 type BusinessView=CrmView|TaskView|CatalogView|InventoryView|SalesView;
 export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
@@ -237,7 +237,7 @@ export function createSessionCoordinator(api:SessionApi) {
     const events=detail?await api.orderEvents(t,detail.order.id,eventPage):[];if(k!==epoch)return null;
     if(reservationRead&&!a.permissions.includes('INVENTORY_STOCK_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
     const reservations=detail&&reservationRead?await allReservations(t,k,detail.order.id):null;if(k!==epoch)return null;
-    return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage,manual:null,warehouses:null,reservations:reservations&&Object.freeze(reservations.map(r=>Object.freeze({...r}))),queue:null,queueWarehouse:null,queuePage:0,picking:null,confirmed});
+    return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage,manual:null,warehouses:null,reservations:reservations&&Object.freeze(reservations.map(r=>Object.freeze({...r}))),queue:null,queueWarehouse:null,queuePage:0,picking:null,pickup:null,handover:null,confirmed});
   }
   function freezePicking(progress:PickProgress):PickProgress{
     return Object.freeze({work:Object.freeze({...progress.work}),lines:progress.lines.map(l=>Object.freeze({...l})),incidentOpen:progress.incidentOpen});
@@ -839,6 +839,43 @@ export function createSessionCoordinator(api:SessionApi) {
           const progress=await api.pickingProgress(t,warehouse,old.orderId);if(k!==epoch)uncertain(t);
           const base=await readSales(t,k,a,0,undefined,old.orderId,0,true,true);if(!base?.detail||!base.reservations||progress.work.status!==saved.status||progress.work.rowVersion!==saved.rowVersion||progress.work.generation!==fresh.work.generation||progress.work.assignee!==actor||base.detail.order.rowVersion!==saved.rowVersion||base.detail.order.status!==saved.status||progress.incidentOpen||progress.lines.length!==fresh.lines.length||!fresh.lines.every(l=>progress.lines.some(x=>x.orderLineId===l.orderLineId&&x.itemId===l.itemId&&x.quantity===l.quantity&&x.sku===l.sku&&x.reversePicked===l.reversePicked&&x.picked===(command.kind==='pick'&&command.lineId===l.orderLineId?true:l.picked)))||base.reservations.length!==progress.lines.length||!progress.lines.every(l=>base.reservations!.filter(r=>r.orderLineId===l.orderLineId&&r.itemId===l.itemId&&r.quantity===l.quantity&&r.locationId===warehouse&&r.state==='ACTIVE').length===1))uncertain(t);
           return Object.freeze({...base!,warehouses:wh,picking:Object.freeze({orderId:old.orderId,warehouseId:warehouse,actorId:actor,progress:freezePicking(progress)})});
+        }catch{uncertain(t);}
+      });
+    },
+    async previewPickup(proof:string){
+      const e=state.selected,p=state.business;
+      if(pending||creation||!e||p?.kind!=='sales'||!p.picking||!p.warehouses||p.picking.progress.work.status!=='READY_FOR_PICKUP'||businessUnknown.has(e.tenantId))return;
+      const old=p.picking,warehouse=old.warehouseId,page=p.warehouses.rows.page;
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        const wh=await salesWarehouses(t,k,a,page);if(k!==epoch||!wh)return null;
+        if(!wh.eligible.includes(warehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.pickingProgress(t,warehouse,old.orderId);if(k!==epoch)return null;
+        if(!samePicking(old.progress,fresh)||fresh.incidentOpen||!fresh.lines.every(l=>l.picked&&!l.reversePicked))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const preview=await api.previewPickup(t,warehouse,old.orderId,proof);if(k!==epoch)return null;
+        if(preview.rowVersion!==fresh.work.rowVersion||preview.lines!==fresh.lines.length)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const base=await readSales(t,k,a,0,undefined,old.orderId,0,false,true);
+        if(k!==epoch||!base?.detail)return null;
+        if(base.detail.order.status!=='READY_FOR_PICKUP'||base.detail.order.rowVersion!==preview.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        return Object.freeze({...base,warehouses:wh,picking:Object.freeze({...old,progress:freezePicking(fresh)}),pickup:Object.freeze(preview)});
+      });
+    },
+    async completePickup(proof:string,explicit:boolean){
+      const e=state.selected,p=state.business;
+      if(pending||creation||!e||p?.kind!=='sales'||!p.pickup||!p.picking||!p.warehouses||!explicit||businessUnknown.has(e.tenantId))return;
+      const old=p.pickup,warehouse=old.warehouseId,page=p.warehouses.rows.page,key=crypto.randomUUID();
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        if(!['SALES_ORDER_FULFILL','INVENTORY_FULFILL','INVENTORY_STOCK_READ'].every(x=>a.permissions.includes(x)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const wh=await salesWarehouses(t,k,a,page);if(k!==epoch||!wh)return null;
+        if(!wh.eligible.includes(warehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.previewPickup(t,warehouse,old.orderId,proof);if(k!==epoch)return null;
+        if(fresh.rowVersion!==old.rowVersion||fresh.lines!==old.lines||fresh.expiresAt!==old.expiresAt)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const before=await allReservations(t,k,old.orderId);if(k!==epoch||!before)return null;
+        if(before.length!==old.lines||before.some(r=>r.state!=='ACTIVE'||r.locationId!==warehouse))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.completePickup(t,old,proof,explicit,key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{
+          const v=await readSales(t,k,a,0,undefined,old.orderId,0,true,true);
+          if(!v?.detail||!v.reservations||v.detail.order.status!=='COMPLETED'||v.detail.order.rowVersion!==old.rowVersion+1||v.reservations.length!==before.length||!before.every(b=>v.reservations!.some(r=>r.id===b.id&&r.orderLineId===b.orderLineId&&r.itemId===b.itemId&&r.locationId===b.locationId&&r.quantity===b.quantity&&r.state==='FULFILLED')))uncertain(t);
+          return Object.freeze({...v!,handover:Object.freeze(saved)});
         }catch{uncertain(t);}
       });
     },

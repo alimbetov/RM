@@ -75,6 +75,11 @@ export type PickLine={orderLineId:string;itemId:string;quantity:number;picked:bo
 export type PickProgress={work:Omit<PickingQueueRow,'orderId'>;lines:PickLine[];incidentOpen:boolean};
 export type PickCommand={kind:'assign';recipientId:string}|{kind:'start'}|{kind:'pick';lineId:string;quantity:number}|{kind:'ready'};
 export type PickReceipt={orderId:string;warehouseId:string;status:PickingQueueRow['status'];rowVersion:number};
+export type PickupPreview={orderId:string;warehouseId:string;status:'READY_FOR_PICKUP';lines:number;expiresAt:string;rowVersion:number};
+export type PickupReceipt={handoverId:string;orderId:string;warehouseId:string;status:'COMPLETED';fulfilledLines:number;completedAt:string};
+export type BuyerOrder={orderId:string;tenantId:string;status:OrderState};
+export type BuyerReference={publicRef:string;generation:number;rowVersion:number;issuedAt:string};
+export type BuyerProof={rawProof:string;expiresAt:string;generation:number};
 export type ManualLine={offerId:string;quantity:number;expectedOfferVersion:number};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
@@ -229,7 +234,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(csrf)headers['X-RM-CSRF']=csrf;
     if(body!==undefined)headers['Content-Type']='application/json';
     let r:Response;
-    try {r=await transport(((path.startsWith('tenants/')||path.startsWith('reference/kato/'))?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
+    try {r=await transport(((path.startsWith('tenants/')||path.startsWith('reference/kato/')||path.startsWith('buyer/'))?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
     catch {throw new IamFailure(method!=='GET'?'unknown-outcome':'unavailable');}
     if(r.status!==expected)throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status);
     return r;
@@ -716,6 +721,58 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
         const v=await json(await post(path,200,body,undefined,method),true);
         if(!isObject(v)||v.orderId!==id||v.warehouseId!==warehouse||v.status!==target||v.rowVersion!==old.work.rowVersion+1)throw new IamFailure('unknown-outcome');
         return {orderId:id,warehouseId:warehouse,status:target,rowVersion:old.work.rowVersion+1};
+      });
+    },
+    async previewPickup(t:string,warehouse:string,id:string,proof:string):Promise<PickupPreview>{
+      if(!isUuid(warehouse)||!isUuid(id)||!/^[A-Za-z0-9_-]{43}$/.test(proof))throw new IamFailure('invalid');
+      const path=domainPath(t,'sales/orders').slice(0,-'/orders'.length)+'/warehouses/'+warehouse+'/handover/preview';
+      return exclusive(async()=>{
+        const v=await json(await post(path,200,{rawProof:proof}));
+        if(!isObject(v)||v.orderId!==id||v.warehouseId!==warehouse||v.status!=='READY_FOR_PICKUP'||!integer(v.lines)||v.lines<1||v.lines>100||!integer(v.rowVersion)||!dateTime(v.expiresAt))throw new IamFailure('invalid-response');
+        return {orderId:id,warehouseId:warehouse,status:'READY_FOR_PICKUP',lines:v.lines,expiresAt:v.expiresAt,rowVersion:v.rowVersion};
+      });
+    },
+    async completePickup(t:string,old:PickupPreview,proof:string,explicit:boolean,key:string):Promise<PickupReceipt>{
+      if(!isUuid(old.warehouseId)||!isUuid(old.orderId)||old.status!=='READY_FOR_PICKUP'||!integer(old.rowVersion)||!integer(old.lines)||old.lines<1||old.lines>100||!dateTime(old.expiresAt)||!explicit||!/^[A-Za-z0-9_-]{43}$/.test(proof))throw new IamFailure('invalid');
+      validateKey(key);
+      const path=domainPath(t,'sales/orders').slice(0,-'/orders'.length)+'/warehouses/'+old.warehouseId+'/handover/complete';
+      return exclusive(async()=>{
+        const v=await json(await post(path,200,{rawProof:proof,explicitConfirm:true,expectedVersion:old.rowVersion,requestKey:key}),true);
+        if(!isObject(v)||!isUuid(v.handoverId)||v.orderId!==old.orderId||v.warehouseId!==old.warehouseId||v.status!=='COMPLETED'||v.fulfilledLines!==old.lines||!dateTime(v.completedAt))throw new IamFailure('unknown-outcome');
+        return {handoverId:v.handoverId,orderId:old.orderId,warehouseId:old.warehouseId,status:'COMPLETED',fulfilledLines:old.lines,completedAt:v.completedAt};
+      });
+    },
+    async buyerOrders(page=0):Promise<IamPage<BuyerOrder>>{
+      return pageResult(await json(await request('buyer/orders?'+pageQuery(page),'GET',200)),page,x=>{
+        if(!isObject(x)||!isUuid(x.orderId)||!isUuid(x.tenantId)||!orderStates.some(s=>s===x.status))return null;
+        return {orderId:x.orderId,tenantId:x.tenantId,status:x.status as OrderState};
+      },x=>x.orderId);
+    },
+    async buyerReference(t:string,id:string):Promise<BuyerReference>{
+      if(!isUuid(t)||!isUuid(id))throw new IamFailure('invalid');
+      const v=await json(await request('buyer/tenants/'+t+'/orders/'+id+'/qr','GET',200));
+      if(!isObject(v)||typeof v.publicRef!=='string'||!/^[A-Za-z0-9_-]{32}$/.test(v.publicRef)||!integer(v.generation)||v.generation<1||!integer(v.rowVersion)||!dateTime(v.issuedAt))throw new IamFailure('invalid-response');
+      return {publicRef:v.publicRef,generation:v.generation,rowVersion:v.rowVersion,issuedAt:v.issuedAt};
+    },
+    async buyerOrderMatches(ref:string,order:BuyerOrder):Promise<boolean>{
+      if(!/^[A-Za-z0-9_-]{32}$/.test(ref)||!isUuid(order.orderId)||!isUuid(order.tenantId))throw new IamFailure('invalid');
+      const v=await json(await request('buyer/orders/by-qr/'+ref,'GET',200));
+      return isObject(v)&&v.publicRef===ref&&v.orderId===order.orderId&&v.tenantId===order.tenantId&&v.status===order.status;
+    },
+    async issueBuyerProof(ref:string,key:string):Promise<BuyerProof>{
+      if(!/^[A-Za-z0-9_-]{32}$/.test(ref))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=await json(await post('buyer/orders/by-qr/'+ref+'/pickup-proof',200,{requestKey:key}),true);
+        if(!isObject(v)||typeof v.rawProof!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(v.rawProof)||!dateTime(v.expiresAt)||!integer(v.generation)||v.generation<1)throw new IamFailure('unknown-outcome');
+        return {rawProof:v.rawProof,expiresAt:v.expiresAt,generation:v.generation};
+      });
+    },
+    async checkoutBuyer(ref:string,quantity:number,version:number,price:number,key:string):Promise<BuyerOrder>{
+      if(!/^[A-Za-z0-9_-]{32}$/.test(ref)||!integer(quantity)||quantity<1||quantity>1000||!integer(version)||!quantityNumber(price)||price<=0)throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=await json(await post('buyer/checkout/qr',200,{publicRef:ref,quantity,acceptedOfferVersion:version,acceptedUnitPrice:price,currency:'KZT',requestKey:key}),true);
+        if(!isObject(v)||!isObject(v.order)||!isUuid(v.order.tenantId)||!isUuid(v.order.orderId)||v.order.status!=='PLACED')throw new IamFailure('unknown-outcome');
+        return {orderId:v.order.orderId,tenantId:v.order.tenantId,status:'PLACED'};
       });
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
