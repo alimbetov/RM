@@ -353,3 +353,18 @@ test('buyer return is bounded to completed own line and explicit UAT policy',asy
  assert.equal(await client.requestBuyerReturn(order,id,1,'DEFECT','stable-key'),org);
  assert.deepEqual(JSON.parse(calls[1].init.body),{orderLineId:id,quantity:1,reasonCode:'DEFECT',policyVersion:'UAT_1',requestKey:'stable-key'});
 });
+
+test('buyer profile initialization uses native exact version and CSRF',async()=>{
+ const {client,calls}=fixture([csrf(),json({userId:id,displayName:'Buyer',phoneE164:null,rowVersion:0})]);
+ assert.equal(await client.initializeBuyerProfile('Buyer'),id);
+ assert.equal(calls[1].path,'/rm/api/v1/iam/me/profile');
+ assert.equal(calls[1].init.method,'PUT');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{displayName:'Buyer',phoneE164:null,expectedVersion:0});
+});
+test('return reception proof requires approved UAT return and correct opaque format',async()=>{
+ const row={tenantId:id,returnId:org,orderId:org,warehouseId:id,state:'APPROVED',rowVersion:2,reasonCode:'DEFECT',policyVersion:'UAT_1',createdAt:taskFixture.dueAt};
+ const {client,calls}=fixture([csrf(),json({rawProof:'C'.repeat(43),expiresAt:taskFixture.dueAt,generation:1})]);
+ await assert.rejects(client.issueReturnProof({...row,state:'REQUESTED'},'stable-key'),{kind:'invalid'});
+ assert.equal((await client.issueReturnProof(row,'stable-key')).generation,1);
+ assert.equal(calls[1].path,'/rm/api/v1/buyer/tenants/'+id+'/returns/'+org+'/reception-proof');
+});

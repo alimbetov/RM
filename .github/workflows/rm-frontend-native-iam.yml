@@ -342,7 +342,7 @@ jobs:
           git rev-parse HEAD > target/rm-fe-iam-bsr/sha.txt
           PGPASSWORD="$RM_TEST_DB_PASSWORD" psql -h localhost -U rm -d rm_test -Atc 'show server_version' > target/rm-fe-iam-bsr/postgres.txt
           grep -E '^17\.' target/rm-fe-iam-bsr/postgres.txt
-          mvn -B -ntp -Dspring.profiles.active=test '-Dtest=IamNativeRegistrationQualificationTest,TenantRbacQualificationTest,TenantRbacRevocationQualificationTest,IamAdminOwnerGovernanceQualificationTest,IamNativeHttpQualificationTest#anonymousOriginAndCsrfAreEnforced+loginCookieTenantReadAndLogout+recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions+invitationCodeRevocationRotationExpiryAndTenantBinding+enterpriseVersionedInvitationAndDomainAdmission+nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp+concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce' test
+          mvn -B -ntp -Dspring.profiles.active=test '-Dtest=IamNativeRegistrationQualificationTest,TenantRbacQualificationTest,TenantRbacRevocationQualificationTest,IamAdminOwnerGovernanceQualificationTest,IamNativeHttpQualificationTest#anonymousOriginAndCsrfAreEnforced+loginCookieTenantReadAndLogout+recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions+invitationCodeRevocationRotationExpiryAndTenantBinding+enterpriseVersionedInvitationAndDomainAdmission+nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp+concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce,QrWarehouseHandoverQualificationTest#qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce+qr06bPgFiveDistinctEmployeesCompeteForSingleHandover+qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity+qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision+qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection+qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception' test
           python3 - <<'PY'
           from pathlib import Path
           import json, xml.etree.ElementTree as ET
@@ -358,6 +358,14 @@ jobs:
           for n,c in found.items():
               assert c['tests']>=names[n] and not any(c[k] for k in ('failures','errors','skipped')),(n,c)
           print('Independent IAM selected suite:',sum(c['tests'] for c in found.values()),'PASS')
+          p=Path('target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml')
+          e=ET.parse(p).getroot()
+          counts={k:int(e.attrib[k]) for k in ('tests','failures','errors','skipped')}
+          expected=set(["qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce","qr06bPgFiveDistinctEmployeesCompeteForSingleHandover","qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity","qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision","qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection","qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception"])
+          cases={c.attrib['name'].split('(')[0] for c in e.findall('testcase')}
+          Path('target/rm-fe-iam-bsr/commerce-summary.json').write_text(json.dumps({'counts':counts,'methods':sorted(cases)},indent=2)+'\n')
+          assert counts=={'tests':len(expected),'failures':0,'errors':0,'skipped':0} and cases==expected,(counts,cases)
+          print('Independent commerce selected suite:',counts['tests'],'PASS')
           PY
       - name: Publish non-secret independent evidence summary
         if: always()

@@ -774,6 +774,20 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       if(lines.length<1||lines.length>100)throw new IamFailure('invalid-response');
       return {...order,publicRef:ref,rowVersion:v.rowVersion,totalAmount:v.totalAmount,currency:v.currency,lines};
     },
+    async initializeBuyerProfile(displayName:string):Promise<string>{
+      validateName(displayName);
+      return exclusive(async()=>{
+        const v=await json(await post('me/profile',200,{displayName:displayName.trim(),phoneE164:null,expectedVersion:0},undefined,'PUT'),true);
+        if(!isObject(v)||!isUuid(v.userId)||v.displayName!==displayName.trim()||!integer(v.rowVersion))throw new IamFailure('unknown-outcome');return v.userId;
+      });
+    },
+    async issueReturnProof(row:ReturnSummary,key:string):Promise<BuyerProof>{
+      if(!isUuid(row.tenantId)||!isUuid(row.returnId)||row.state!=='APPROVED'||row.policyVersion!=='UAT_1')throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=await json(await post('buyer/tenants/'+row.tenantId+'/returns/'+row.returnId+'/reception-proof',200,{requestKey:key}),true);
+        if(!isObject(v)||typeof v.rawProof!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(v.rawProof)||!dateTime(v.expiresAt)||!integer(v.generation)||v.generation<1)throw new IamFailure('unknown-outcome');return {rawProof:v.rawProof,expiresAt:v.expiresAt,generation:v.generation};
+      });
+    },
     async buyerReturns(page=0):Promise<ReturnSummary[]>{
       const rows=parsedList(await json(await request('buyer/returns?'+pageQuery(page),'GET',200)),x=>{
         if(!isObject(x)||!isUuid(x.tenantId)||!isUuid(x.returnId)||!isUuid(x.orderId)||!isUuid(x.warehouseId)||typeof x.state!=='string'||!returnStates.includes(x.state)||!integer(x.rowVersion)||typeof x.reasonCode!=='string'||typeof x.policyVersion!=='string'||!dateTime(x.createdAt))return null;

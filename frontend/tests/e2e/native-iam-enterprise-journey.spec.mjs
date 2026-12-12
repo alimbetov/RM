@@ -3,7 +3,7 @@ test.skip(process.env.RM_RUN_NATIVE_IAM!=='true','Explicit HTTPS qualification o
 test.use({trace:'off',video:'off',screenshot:'off',ignoreHTTPSErrors:false,actionTimeout:10000,navigationTimeout:15000});
 const phase=page=>page.getByTestId('session-phase');
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
-const originPath=(page,path)=>new URL('../api/v1/'+path,page.url()).pathname;
+const originPath=(page,path)=>{const url=new URL('../api/v1/'+path,page.url());return url.pathname+url.search;};
 async function call(page,path,method='GET',data){
   return page.evaluate(async ({path,method,data})=>{
     const headers={Accept:'application/json'};
@@ -76,7 +76,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(owner.getByText('Browser Worker · BROWSER_WORKER',{exact:true})).toBeVisible();
     await button(owner,'Открыть полномочия').click();
     const matrix=owner.getByRole('region',{name:'Матрица полномочий'});
-    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','CATALOG_PUBLISH','STOREFRONT_OFFER_MANAGE','STOREFRONT_OFFER_PUBLISH','CRM_PII_READ','SALES_ORDER_READ','SALES_ORDER_CREATE','SALES_ORDER_CONFIRM','SALES_ORDER_CANCEL','INVENTORY_STOCK_READ','INVENTORY_RECEIVE','INVENTORY_RESERVE','INVENTORY_RELEASE','SALES_ORDER_FULFILL','INVENTORY_FULFILL','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
+    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','CATALOG_PUBLISH','STOREFRONT_OFFER_MANAGE','STOREFRONT_OFFER_PUBLISH','CRM_PII_READ','SALES_ORDER_READ','SALES_ORDER_CREATE','SALES_ORDER_CONFIRM','SALES_ORDER_CANCEL','INVENTORY_STOCK_READ','INVENTORY_RECEIVE','INVENTORY_RESERVE','INVENTORY_RELEASE','SALES_ORDER_FULFILL','INVENTORY_FULFILL','SALES_RETURN_REVIEW','SALES_RETURN_RECEIVE','SALES_RETURN_INSPECT','SALES_RETURN_POST','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
       await matrix.getByRole('checkbox',{name:permission,exact:true}).check();
       await expect(matrix.getByRole('checkbox',{name:permission,exact:true})).toBeChecked();
     }
@@ -244,10 +244,22 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect((await call(owner,iam+'warehouses/'+warehouse.body.id+'/staff/'+ownerId,'PUT')).status).toBe(204);
     await button(owner,'Inventory — Склад').click();
     const stock=owner.getByRole('region',{name:'Складские остатки'});
+    const ownScopes=await call(owner,iam+'members/'+ownerId+'/warehouse-scopes?page=0&size=20');
+    expect(ownScopes.status).toBe(200);
+    expect(ownScopes.body.items.some(s=>s.warehouseId===warehouse.body.id&&s.userId===ownerId&&s.state==='ACTIVE'&&s.warehouseStatus==='ACTIVE')).toBe(true);
+    const warehouseRows=await call(owner,'tenants/'+tenant+'/organization/locations?type=WAREHOUSE&page=0&size=20');
+    expect(warehouseRows.status).toBe(200);
+    expect(warehouseRows.body.items.some(s=>s.id===warehouse.body.id&&s.type==='WAREHOUSE'&&s.status==='ACTIVE')).toBe(true);
+    const productRows=await call(owner,'tenants/'+tenant+'/catalog/items?kind=PRODUCT&state=PUBLISHED&page=0&size=20');
+    expect(productRows.status).toBe(200);
+    expect(productRows.body.items.some(s=>s.sku==='BROWSER-SKU-1'&&s.kind==='PRODUCT'&&s.state==='PUBLISHED')).toBe(true);
+    console.log('RM_COMMERCE_STAGE RECEIPT_SELECTOR_SERVER_PASS');
     await button(stock,'Загрузить разрешённые склады и товары').click();
+    await expect(stock.getByTestId('receipt-selector-count')).toHaveText('Разрешённых складов: 1; товаров: 1');
     const receipt=stock.getByRole('form',{name:'Новый приход'});
-    await receipt.getByLabel('Склад',{exact:true}).selectOption({label:'Browser Warehouse'});
-    await receipt.getByLabel('Товар',{exact:true}).selectOption({label:'BROWSER-SKU-1'});
+    await expect(receipt).toBeVisible();
+    await receipt.getByRole('combobox',{name:'Склад',exact:true}).selectOption({label:'Browser Warehouse'});
+    await receipt.getByRole('combobox',{name:'Товар',exact:true}).selectOption({label:'BROWSER-SKU-1'});
     await receipt.getByLabel('Количество',{exact:true}).fill('10');
     await button(receipt,'Оформить приход').click();
     await expect(stock.getByRole('region',{name:'Карточка прихода'})).toContainText('0 + 10 → 10');
@@ -286,16 +298,32 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(released.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===0&&r.available===10)).toBe(true);
     expect((await call(owner,'tenants/'+tenant+'/sales/orders/'+orderId)).body.order.status).toBe('CANCELLED');
     console.log('RM_COMMERCE_STAGE BUYER_CHECKOUT');
-    // Separate verified buyer checkout, through the real native HTTP contract.
-    // This is buyer transport evidence, not a claim of buyer React UI acceptance.
-    const activeRef=new URL(activeHtml,owner.url()).hash.split('/').at(-1);
-    const currentCard=await call(employee,'public/storefront/offers/'+activeRef+'?locale=ru');
-    expect(currentCard.status).toBe(200);
-    expect(currentCard.body.checkoutAllowed).toBe(true);
-    const checkout=await call(employee,'buyer/checkout/qr','POST',{publicRef:activeRef,quantity:2,acceptedOfferVersion:currentCard.body.offerRowVersion,acceptedUnitPrice:currentCard.body.unitPrice,currency:currentCard.body.currency,requestKey:crypto.randomUUID()});
-    expect(checkout.status).toBe(200);
-    const secondOrder=checkout.body.order.orderId;
+    // Actual buyer React journey starts from the public card in the verified employee context.
+    const publicBuyer=await employeeContext.newPage();
+    await publicBuyer.goto(new URL(activeHtml,owner.url()).href);
+    const buyerLink=publicBuyer.getByRole('link',{name:'Перейти к оформлению заказа'});
+    const [buyerPage]=await Promise.all([employeeContext.waitForEvent('page',{timeout:15000}),buyerLink.click()]);
+    await buyerPage.bringToFront();
+    const buyerArea=buyerPage.getByRole('main',{name:'Рабочее место покупателя'});
+    await expect(buyerArea).toBeVisible();
+    await button(buyerArea,'Проверить сессию покупателя').click();
+    // Profile is genuinely optional after verified registration. Initialize through UI only if missing.
+    const profileForm=buyerArea.getByRole('form',{name:'Создание профиля покупателя'});
+    const offerForm=buyerArea.getByRole('form',{name:'QR Checkout'});
+    await expect(profileForm.or(offerForm)).toBeVisible();
+    if(await profileForm.isVisible()){
+      await profileForm.getByLabel('Имя покупателя').fill('Browser Buyer');
+      await button(profileForm,'Создать профиль покупателя').click();
+    }
+    await expect(offerForm).toBeVisible();
+    await offerForm.getByLabel('Количество',{exact:true}).fill('2');
+    await offerForm.getByRole('checkbox').check();
+    await button(offerForm,'Оформить QR заказ').click();
+    const ownOrder=buyerArea.getByRole('region',{name:'Мой заказ',exact:true});
+    await expect(ownOrder).toContainText('PLACED');
+    const secondOrder=await ownOrder.getByRole('heading',{level:2}).innerText();
     expect(secondOrder).not.toBe(orderId);
+    await owner.bringToFront();
     await button(owner,'Sales — Заказы').click();
     await button(sales.locator('div').filter({has:owner.getByText(secondOrder,{exact:true})}).filter({has:owner.getByRole('button',{name:'Открыть заказ',exact:true})}).last(),'Открыть заказ').click();
     await expect(orderCard).toContainText('PLACED');
@@ -324,13 +352,20 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(readyStock.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
     // Physical readiness does not consume stock or complete the order.
     console.log('RM_COMMERCE_STAGE HANDOVER');
+    await buyerPage.bringToFront();
+    await button(buyerArea,'Проверить сессию покупателя').click();
+    await button(buyerArea,'Загрузить мои заказы').click();
+    await button(buyerArea,'Открыть мой заказ '+secondOrder).click();
+    await expect(ownOrder).toContainText('READY_FOR_PICKUP');
+    await button(ownOrder,'Получить код выдачи').click();
+    const proofInput=ownOrder.getByRole('region',{name:'Одноразовый код выдачи'}).getByLabel('Код выдачи',{exact:true});
+    await expect(proofInput).toBeVisible();
+    const proof=await proofInput.inputValue();
+    expect(typeof proof==='string'&&proof.length===43).toBe(true);
     const ownRef=await call(employee,'buyer/tenants/'+tenant+'/orders/'+secondOrder+'/qr');
     expect(ownRef.status).toBe(200);
     const buyerRef=ownRef.body.publicRef;
-    const proofResult=await call(employee,'buyer/orders/by-qr/'+buyerRef+'/pickup-proof','POST',{requestKey:crypto.randomUUID()});
-    expect(proofResult.status).toBe(200);
-    const proof=proofResult.body.rawProof;
-    expect(typeof proof==='string'&&proof.length===43).toBe(true);
+    await owner.bringToFront();
     const handover=sales.getByRole('region',{name:'Защищённая выдача'});
     // Keep proof out of Playwright locator fill logs, traces and assertions.
     async function submitProof(form,secret,confirm=false){
@@ -360,6 +395,63 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(afterReplay.status).toBe(200);
     expect(afterReplay.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
     expect((await call(employee,'buyer/orders/by-qr/'+buyerRef)).body.status).toBe('COMPLETED');
+    console.log('RM_COMMERCE_STAGE RETURN_REQUEST');
+    await buyerPage.bringToFront();
+    await button(buyerArea,'Проверить сессию покупателя').click();
+    await button(buyerArea,'Загрузить мои заказы').click();
+    await button(buyerArea,'Открыть мой заказ '+secondOrder).click();
+    await expect(ownOrder).toContainText('COMPLETED');
+    const returnForm=ownOrder.getByRole('form',{name:'Запрос возврата UAT'});
+    await returnForm.getByLabel('Количество возврата').fill('1');
+    await returnForm.getByLabel('Код причины').fill('DEFECT');
+    await button(returnForm,'Запросить возврат').click();
+    await expect(buyerArea.getByRole('status')).toContainText('Запрос возврата зарегистрирован');
+    await button(buyerArea,'Загрузить мои возвраты').click();
+    await expect(buyerArea.getByRole('region',{name:'Мои возвраты'})).toContainText('REQUESTED');
+    const buyerReturnList=await call(employee,'buyer/returns?page=0&size=20');
+    expect(buyerReturnList.status).toBe(200);
+    const requested=buyerReturnList.body.find(r=>r.orderId===secondOrder&&r.state==='REQUESTED');
+    expect(!!requested).toBe(true);
+    const returnId=requested.returnId;
+    await owner.bringToFront();
+    console.log('RM_COMMERCE_STAGE RETURN_REVIEW_HTTP');
+    const sellerReturn='tenants/'+tenant+'/sales/returns/'+returnId;
+    const detailReturn=await call(owner,sellerReturn);
+    expect(detailReturn.status).toBe(200);
+    expect(detailReturn.body.summary.rowVersion).toBe(0);
+    const reviewed=await call(owner,sellerReturn+'/review','POST',{expectedVersion:0,policyVersion:'UAT_1',requestKey:crypto.randomUUID()});
+    expect(reviewed.status).toBe(200);expect(reviewed.body.state).toBe('UNDER_REVIEW');
+    const approved=await call(owner,sellerReturn+'/approve','POST',{expectedVersion:reviewed.body.rowVersion,policyVersion:'UAT_1',requestKey:crypto.randomUUID()});
+    expect(approved.status).toBe(200);expect(approved.body.state).toBe('APPROVED');
+    await buyerPage.bringToFront();
+    await button(buyerArea,'Проверить сессию покупателя').click();
+    await button(buyerArea,'Загрузить мои возвраты').click();
+    await button(buyerArea,'Получить код приёма возврата '+returnId).click();
+    const receptionInput=buyerArea.getByRole('region',{name:'Одноразовый код приёма возврата'}).getByLabel('Код приёма',{exact:true});
+    await expect(receptionInput).toBeVisible();
+    const receptionProof=await receptionInput.inputValue();expect(typeof receptionProof==='string'&&receptionProof.length===43).toBe(true);
+    await owner.bringToFront();
+    console.log('RM_COMMERCE_STAGE RETURN_PHYSICAL_HTTP');
+    const warehouseReturn='tenants/'+tenant+'/sales/warehouses/'+warehouse.body.id+'/returns/'+returnId;
+    const beforeReceive=await call(owner,warehouseReturn);expect(beforeReceive.status).toBe(200);expect(beforeReceive.body.summary.state).toBe('APPROVED');
+    const received=await call(owner,warehouseReturn+'/receive','POST',{expectedVersion:beforeReceive.body.summary.rowVersion,rawProof:receptionProof,requestKey:crypto.randomUUID()});
+    expect(received.status).toBe(200);expect(received.body.state).toBe('RECEIVED');
+    const afterReceive=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(afterReceive.status).toBe(200);expect(afterReceive.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
+    const inspected=await call(owner,warehouseReturn+'/inspect','POST',{expectedVersion:received.body.version,disposition:'RESTOCK',evidence:'UAT_PHYSICAL_INSPECTION',requestKey:crypto.randomUUID()});
+    expect(inspected.status).toBe(200);expect(inspected.body.state).toBe('INSPECTED');
+    const beforePost=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(beforePost.status).toBe(200);expect(beforePost.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
+    const postKey=crypto.randomUUID();
+    const posted=await call(owner,warehouseReturn+'/post','POST',{expectedVersion:inspected.body.version,requestKey:postKey});
+    expect(posted.status).toBe(200);expect(posted.body.state).toBe('RESTOCKED');
+    const exactReplay=await call(owner,warehouseReturn+'/post','POST',{expectedVersion:inspected.body.version,requestKey:postKey});
+    expect(exactReplay.status).toBe(200);expect(exactReplay.body.evidenceId).toBe(posted.body.evidenceId);
+    const restocked=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(restocked.status).toBe(200);expect(restocked.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===9&&r.reserved===0&&r.available===9)).toBe(true);
+    expect((await call(owner,warehouseReturn)).body.summary.state).toBe('RESTOCKED');
+    await Promise.allSettled([buyerPage.close(),publicBuyer.close()]);
+    await owner.bringToFront();
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();

@@ -199,3 +199,10 @@ test('catalog is gated by fresh permission and cleared on context change',async(
  let reads=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CATALOG_READ']}),catalog:async()=>{reads++;return businessPage()}}));
  await c.refresh();await c.select('a');await c.loadCatalog();assert.equal(reads,1);assert.equal(c.getSnapshot().business.kind,'catalog');await c.select('b');assert.equal(c.getSnapshot().business,null);
 });
+
+test('receipt selector intersects active own scope with active warehouse and published product',async()=>{
+ const product={id:'sku',tenantId:'a',sku:'SKU',kind:'PRODUCT',state:'PUBLISHED',sourceLocale:'ru',modelCode:null,rowVersion:2};
+ const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['INVENTORY_STOCK_READ','INVENTORY_RECEIVE','CATALOG_READ','ORGANIZATION_LOCATION_READ','TENANT_RBAC_MANAGE']}),stock:async()=>businessPage(),myUserId:async()=>'owner',warehouses:async()=>businessPage([{id:'w',name:'Warehouse',status:'ACTIVE',rowVersion:0},{id:'other',name:'Other',status:'ACTIVE',rowVersion:0}]),catalog:async(t,p,f)=>{assert.deepEqual(f,{kind:'PRODUCT',state:'PUBLISHED'});return businessPage([product])},memberScopes:async()=>businessPage([{warehouseId:'w',userId:'owner',state:'ACTIVE',warehouseStatus:'ACTIVE',rowVersion:0},{warehouseId:'other',userId:'owner',state:'REVOKED',warehouseStatus:'ACTIVE',rowVersion:1}])}));
+ await c.refresh();await c.select('a');await c.loadInventory(0,false,null,null,null,0);
+ assert.deepEqual(c.getSnapshot().business.eligibleLocations,['w']);assert.equal(c.getSnapshot().business.products.items[0].id,'sku');
+});

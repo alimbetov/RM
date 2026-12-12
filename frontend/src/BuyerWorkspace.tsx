@@ -12,16 +12,16 @@ export function buyerRoute(location:URL,flag:unknown,dev:boolean):{reference:str
 }
 export function BuyerWorkspace({reference}:{reference:string|null}){
  const [api]=useState(()=>createNativeIamCandidate(new URL(window.location.href)));
- const [actor,setActor]=useState<string|null>(null),[anonymous,setAnonymous]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('Проверьте сессию.'),[hold,setHold]=useState(false);
- const [orders,setOrders]=useState<IamPage<BuyerOrder>|null>(null),[detail,setDetail]=useState<BuyerDetail|null>(null),[proof,setProof]=useState<BuyerProof|null>(null),[card,setCard]=useState<Card|null>(null),[returns,setReturns]=useState<ReturnSummary[]|null>(null),[returnPage,setReturnPage]=useState(0);
+ const [actor,setActor]=useState<string|null>(null),[anonymous,setAnonymous]=useState(false),[profileMissing,setProfileMissing]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('Проверьте сессию.'),[hold,setHold]=useState(false);
+ const [orders,setOrders]=useState<IamPage<BuyerOrder>|null>(null),[detail,setDetail]=useState<BuyerDetail|null>(null),[proof,setProof]=useState<BuyerProof|null>(null),[card,setCard]=useState<Card|null>(null),[returns,setReturns]=useState<ReturnSummary[]|null>(null),[returnPage,setReturnPage]=useState(0),[returnProof,setReturnProof]=useState<BuyerProof|null>(null);
  const epoch=useRef(0),pending=useRef(false),fence=useRef(false),closed=useRef(false);
- function clearPrivate(){setOrders(null);setDetail(null);setProof(null);setReturns(null);}
- function invalidate(){epoch.current++;setActor(null);setAnonymous(false);clearPrivate();}
+ function clearPrivate(){setOrders(null);setDetail(null);setProof(null);setReturnProof(null);setReturns(null);}
+ function invalidate(){epoch.current++;setActor(null);setAnonymous(false);setProfileMissing(false);clearPrivate();}
  useEffect(()=>{
    closed.current=false;
    const close=()=>{closed.current=true;invalidate();setCard(null);setMessage('Контекст закрыт. Перезагрузите страницу.');};
-   const hide=()=>{setProof(null);};
-   const visibility=()=>{if(document.visibilityState==='hidden'){epoch.current++;setActor(null);setAnonymous(false);clearPrivate();setMessage('Повторно проверьте сессию.');}};
+   const hide=()=>{setProof(null);setReturnProof(null);};
+   const visibility=()=>{if(document.visibilityState==='hidden'){invalidate();setMessage('Повторно проверьте сессию.');}};
    window.addEventListener('hashchange',close);window.addEventListener('pagehide',close);window.addEventListener('blur',hide);document.addEventListener('visibilitychange',visibility);
    return()=>{closed.current=true;epoch.current++;window.removeEventListener('hashchange',close);window.removeEventListener('pagehide',close);window.removeEventListener('blur',hide);document.removeEventListener('visibilitychange',visibility);};
  },[]);
@@ -32,17 +32,22 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
    return()=>controller.abort();
  },[reference]);
  useEffect(()=>{if(!proof)return;const timer=window.setTimeout(()=>setProof(null),Math.max(0,Date.parse(proof.expiresAt)-Date.now()));return()=>window.clearTimeout(timer);},[proof]);
+ useEffect(()=>{if(!returnProof)return;const timer=window.setTimeout(()=>setReturnProof(null),Math.max(0,Date.parse(returnProof.expiresAt)-Date.now()));return()=>window.clearTimeout(timer);},[returnProof]);
  async function run(work:(valid:()=>boolean)=>Promise<void>,mutation=false){
    if(pending.current||closed.current||mutation&&fence.current)return;
-   pending.current=true;setBusy(true);setProof(null);const k=++epoch.current;const valid=()=>k===epoch.current&&!closed.current;
+   pending.current=true;setBusy(true);setProof(null);setReturnProof(null);const k=++epoch.current;const valid=()=>k===epoch.current&&!closed.current;
    try{await work(valid);}catch(e){if(mutation){fence.current=true;setHold(true);}if(valid()){invalidate();setMessage(e instanceof IamFailure&&e.kind==='unauthenticated'?'Необходимо заново войти.':mutation?'Команда не подтверждена. Повтор заблокирован до сверки.':'Сервер не подтвердил чтение. Проверьте сессию.');}}
    finally{pending.current=false;setBusy(false);}
  }
  async function readActor(){return api.myUserId();}
+ async function establish(valid:()=>boolean){
+   try{const a=await readActor();if(valid()){setActor(a);setAnonymous(false);setProfileMissing(false);setMessage('Сессия подтверждена.');}}
+   catch(e){if(e instanceof IamFailure&&e.kind==='not-found'){if(valid()){setAnonymous(false);setProfileMissing(true);setMessage('Для покупателя необходимо создать собственный профиль.');}}else throw e;}
+ }
  async function check(){
    await run(async valid=>{
-     clearPrivate();setActor(null);setAnonymous(false);
-     try{const a=await readActor();if(valid()){setActor(a);setMessage('Сессия подтверждена.');}}
+     clearPrivate();setActor(null);setAnonymous(false);setProfileMissing(false);
+     try{await establish(valid);}
      catch(e){if(e instanceof IamFailure&&e.kind==='unauthenticated'){if(valid()){setAnonymous(true);setMessage('Войдите в подтверждённую учётную запись.');}}else throw e;}
    });
  }
@@ -80,12 +85,20 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
      if(valid()){setReturns(null);setMessage('Запрос возврата зарегистрирован. Ожидается рассмотрение продавцом.');}
    },true);
  }
+ async function issueReception(row:ReturnSummary){
+   if(row.state!=='APPROVED'||row.policyVersion!=='UAT_1')return;
+   await run(async valid=>{
+     const result=await owned(async()=>{const rows=await api.buyerReturns(returnPage);const fresh=rows.find(r=>r.returnId===row.returnId&&r.tenantId===row.tenantId&&r.orderId===row.orderId&&r.warehouseId===row.warehouseId&&r.rowVersion===row.rowVersion&&r.state==='APPROVED'&&r.policyVersion==='UAT_1');if(!fresh)throw new Error('return changed');return api.issueReturnProof(fresh,crypto.randomUUID());},valid);
+     if(valid()&&document.visibilityState==='visible'&&document.hasFocus()&&Date.parse(result.expiresAt)>Date.now()){setReturnProof(result);setMessage('Код приёма возврата получен.');}
+   },true);
+ }
  async function loadReturns(page:number){await run(async valid=>{setReturns(null);const rows=await owned(()=>api.buyerReturns(page),valid);if(valid()){setReturns(rows);setReturnPage(page);setMessage('Возвраты получены от сервера.');}});}
  return <main className="iam-qualification" aria-label="Рабочее место покупателя">
  <header><h1>Мои заказы</h1><p>Локальная HTTPS квалификация. Оплата и коммерческая политика возвратов не подключены.</p></header>
  <p role="status">{message}</p>{hold&&<p role="alert">Повтор команд заблокирован в текущей вкладке. Требуется сверка серверного результата; не перезагружайте страницу для обхода блокировки.</p>}
  <button disabled={busy||closed.current} onClick={()=>void check()}>Проверить сессию покупателя</button>
- {anonymous&&<form aria-label="Вход покупателя" onSubmit={e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f),email=String(d.get('email')??''),password=String(d.get('password')??'');f.reset();void run(async valid=>{try{await readActor();throw new Error('session already active');}catch(err){if(!(err instanceof IamFailure&&err.kind==='unauthenticated'))throw err;}await api.login(email,password);const a=await readActor();if(valid()){setActor(a);setAnonymous(false);setMessage('Сессия подтверждена.');}});}}><label>Email<input type="email" name="email" required autoComplete="username" maxLength={320}/></label><label>Пароль<input type="password" name="password" required autoComplete="current-password" maxLength={256}/></label><button disabled={busy} type="submit">Войти покупателем</button></form>}
+ {anonymous&&<form aria-label="Вход покупателя" onSubmit={e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f),email=String(d.get('email')??''),password=String(d.get('password')??'');f.reset();void run(async valid=>{try{await readActor();throw new Error('session already active');}catch(err){if(!(err instanceof IamFailure&&err.kind==='unauthenticated'))throw err;}await api.login(email,password);await establish(valid);});}}><label>Email<input type="email" name="email" required autoComplete="username" maxLength={320}/></label><label>Пароль<input type="password" name="password" required autoComplete="current-password" maxLength={256}/></label><button disabled={busy} type="submit">Войти покупателем</button></form>}
+ {profileMissing&&<form aria-label="Создание профиля покупателя" onSubmit={e=>{e.preventDefault();const name=String(new FormData(e.currentTarget).get('name')??'');void run(async valid=>{try{await readActor();throw new Error('profile exists');}catch(err){if(!(err instanceof IamFailure&&err.kind==='not-found'))throw err;}const a=await api.initializeBuyerProfile(name);if(await readActor()!==a)throw new Error('profile readback');if(valid()){setActor(a);setProfileMissing(false);setMessage('Профиль подтверждён сервером.');}},true);}}><label>Имя покупателя<input name="name" maxLength={200} required/></label><button disabled={busy||hold} type="submit">Создать профиль покупателя</button></form>}
  {actor&&<><button disabled={busy} onClick={()=>void run(async valid=>{setActor(null);setAnonymous(false);clearPrivate();await api.logout();if(valid()){setMessage('Выход выполнен. Проверьте сессию.');setAnonymous(true);}})}>Выйти покупателем</button>
  {card&&<section aria-label="Предложение для заказа" className="rm-panel"><h2>{card.title}</h2><p>{card.unitPrice} {card.currency} · версия {card.offerRowVersion}</p>{card.checkoutAllowed&&card.itemKind==='PRODUCT'&&<form aria-label="QR Checkout" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void checkout(Number(d.get('qty')),d.get('ack')==='on');}}><label>Количество<input name="qty" type="number" min={1} max={1000} step={1} defaultValue={1} required/></label><label><input name="ack" type="checkbox" required/>Подтверждаю показанную цену и версию предложения</label><button disabled={busy||hold} type="submit">Оформить QR заказ</button></form>}</section>}
  <button disabled={busy} onClick={()=>void list()}>Загрузить мои заказы</button>
@@ -95,6 +108,6 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
  {proof&&<section aria-label="Одноразовый код выдачи"><p>Действует до {proof.expiresAt}. Не публикуйте код.</p><label>Код выдачи<input readOnly value={proof.rawProof} autoComplete="off"/></label><button onClick={()=>setProof(null)}>Скрыть код</button></section>}
  {detail.status==='COMPLETED'&&<form aria-label="Запрос возврата UAT" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void requestReturn(String(d.get('line')??''),Number(d.get('qty')),String(d.get('reason')??'').trim());}}><p>Тестовая политика UAT_1, не коммерческие условия. Запрос не изменяет остаток и не возвращает деньги.</p><label>Строка заказа<select name="line">{detail.lines.map(l=><option value={l.orderLineId} key={l.orderLineId}>{l.title} · {l.quantity}</option>)}</select></label><label>Количество возврата<input name="qty" type="number" min={1} step={1} required defaultValue={1}/></label><label>Код причины<input name="reason" required maxLength={40}/></label><button disabled={busy||hold} type="submit">Запросить возврат</button></form>}</section>}
  <button disabled={busy} onClick={()=>void loadReturns(0)}>Загрузить мои возвраты</button>
- {returns&&<section aria-label="Мои возвраты">{returns.map(r=><p key={r.returnId}>{r.returnId} · {r.state} · {r.reasonCode}</p>)}<button disabled={busy||returnPage===0} onClick={()=>void loadReturns(returnPage-1)}>Предыдущие возвраты</button><button disabled={busy||returns.length!==20} onClick={()=>void loadReturns(returnPage+1)}>Следующие возвраты</button></section>}</>}
+ {returns&&<section aria-label="Мои возвраты">{returns.map(r=><div key={r.returnId}><p>{r.returnId} · {r.state} · {r.reasonCode}</p>{r.state==='APPROVED'&&r.policyVersion==='UAT_1'&&<button disabled={busy||hold||!!returnProof} onClick={()=>void issueReception(r)}>Получить код приёма возврата {r.returnId}</button>}</div>)}{returnProof&&<section aria-label="Одноразовый код приёма возврата"><p>Действует до {returnProof.expiresAt}. Передайте лично сотруднику склада.</p><label>Код приёма<input readOnly value={returnProof.rawProof} autoComplete="off"/></label><button onClick={()=>setReturnProof(null)}>Скрыть код приёма</button></section>}<button disabled={busy||returnPage===0} onClick={()=>void loadReturns(returnPage-1)}>Предыдущие возвраты</button><button disabled={busy||returns.length!==20} onClick={()=>void loadReturns(returnPage+1)}>Следующие возвраты</button></section>}</>}
  </main>;
 }
