@@ -5,6 +5,7 @@
  */
 export type Tenant = {tenantId:string;organizationId:string;displayName:string;membershipRole:string;rbacEnforced:boolean};
 export type TenantDraft = {tenantId:string;legalName:string;displayName:string;countryCode:string;additional:boolean};
+export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
 export class IamFailure extends Error {
@@ -47,7 +48,21 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(busy)throw new IamFailure('conflict');
     busy=true;try{return await work()}finally{busy=false}
   }
+  async function emailCommand(path:string,email:string,signal?:AbortSignal):Promise<void>{
+    if(!email.trim()||email.length>320)throw new IamFailure('invalid');
+    await exclusive(()=>post(path,202,{email:email.trim()},signal));
+  }
+  async function proofCommand(path:string,value:IdentityProof,signal?:AbortSignal):Promise<void>{
+    if(!isUuid(value.challengeId)||!value.proof.trim()||value.proof.length<32||value.proof.length>256||
+      value.password.length<15||value.password.length>256)throw new IamFailure('invalid');
+    const payload={challengeId:value.challengeId,proof:value.proof,password:value.password};
+    await exclusive(()=>post(path,204,payload,signal));
+  }
   return {
+    register:(email:string,signal?:AbortSignal)=>emailCommand('auth/registrations',email,signal),
+    verifyRegistration:(value:IdentityProof,signal?:AbortSignal)=>proofCommand('auth/registrations/verify',value,signal),
+    requestPasswordReset:(email:string,signal?:AbortSignal)=>emailCommand('auth/password-reset-requests',email,signal),
+    confirmPasswordReset:(value:IdentityProof,signal?:AbortSignal)=>proofCommand('auth/password-reset-confirmations',value,signal),
     async login(email:string,password:string,signal?:AbortSignal):Promise<void>{
       if(!email.trim()||email.length>320||!password||password.length>256)throw new IamFailure('invalid');
       await exclusive(()=>post('auth/login',204,{email,password},signal));

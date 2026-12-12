@@ -15,3 +15,23 @@ test('invalid selector ID never fetches; foreign response is unknown',async()=>{
 test('create sends additional and stable caller-supplied identity, no automatic retry',async()=>{const {client,calls}=fixture([csrf(),new Error('lost response')]);const draft={tenantId:id,legalName:'Demo',displayName:'Demo',countryCode:'KZ',additional:false};await assert.rejects(client.createTenant(draft),{kind:'unknown-outcome'});assert.equal(calls.length,2);assert.deepEqual(JSON.parse(calls[1].init.body),draft);});
 test('missing CSRF, denial, malformed DTO and rate limit fail closed',async()=>{let f=fixture([json({headerName:'wrong',token:'x'})]);await assert.rejects(f.client.logout(),{kind:'invalid-response'});assert.equal(f.calls.length,1);f=fixture([json({status:'UP'})]);await assert.rejects(f.client.tenants(),{kind:'invalid-response'});f=fixture([new Response(null,{status:401})]);await assert.rejects(f.client.tenants(),{kind:'unauthenticated'});f=fixture([csrf(),new Response(null,{status:403})]);await assert.rejects(f.client.selectTenant(id),{kind:'denied'});f=fixture([csrf(),new Response(null,{status:429})]);await assert.rejects(f.client.login('demo@example.test','fixture'),{kind:'rate-limit'});});
 test('concurrent mutations do not interleave CSRF requests',async()=>{let release;const calls=[];const wait=new Promise(r=>{release=r});const client=createNativeIamCandidate(location,async(path)=>{calls.push(path);await wait;return path.endsWith('/csrf')?csrf():new Response(null,{status:204});});const first=client.logout();await assert.rejects(client.logout(),{kind:'conflict'});release();await first;assert.equal(calls.length,2);});
+
+test('identity commands use exact paths, status and fresh CSRF with no implicit login',async()=>{
+  const {client,calls}=fixture([csrf(),new Response(null,{status:202}),csrf(),new Response(null,{status:204}),csrf(),new Response(null,{status:202}),csrf(),new Response(null,{status:204})]);
+  const proof={challengeId:id,proof:'p'.repeat(32),password:'p'.repeat(15)};
+  await client.register('demo@example.test');await client.verifyRegistration(proof);
+  await client.requestPasswordReset('demo@example.test');await client.confirmPasswordReset(proof);
+  assert.deepEqual(calls.filter(c=>c.init.method==='POST').map(c=>c.path),['/rm/api/v1/iam/auth/registrations','/rm/api/v1/iam/auth/registrations/verify','/rm/api/v1/iam/auth/password-reset-requests','/rm/api/v1/iam/auth/password-reset-confirmations']);
+  assert.equal(calls.length,8);assert.deepEqual(JSON.parse(calls[3].init.body),proof);
+  assert.ok(calls.every(c=>c.init.credentials==='same-origin'&&c.init.cache==='no-store'&&c.init.redirect==='error'));
+});
+test('identity invalid input never fetches; lost response is never retried',async()=>{
+  const {client,calls}=fixture([csrf(),new Error('lost response')]);
+  await assert.rejects(client.verifyRegistration({challengeId:'bad',proof:'p'.repeat(32),password:'p'.repeat(15)}),{kind:'invalid'});
+  await assert.rejects(client.confirmPasswordReset({challengeId:id,proof:'p'.repeat(31),password:'p'.repeat(15)}),{kind:'invalid'});
+  assert.equal(calls.length,0);await assert.rejects(client.register('demo@example.test'),{kind:'unknown-outcome'});assert.equal(calls.length,2);
+});
+test('identity wrong success status and 429 are not accepted',async()=>{
+  let f=fixture([csrf(),new Response(null,{status:204})]);await assert.rejects(f.client.register('demo@example.test'),{kind:'unknown-outcome'});
+  f=fixture([csrf(),new Response(null,{status:429})]);await assert.rejects(f.client.requestPasswordReset('demo@example.test'),{kind:'rate-limit'});
+});

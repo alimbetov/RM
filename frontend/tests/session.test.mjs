@@ -84,3 +84,27 @@ test('invalidation during create cannot publish old enterprise or restore pendin
   assert.equal(calls,1);c.invalidate();d.resolve({tenantId:request.tenantId,organizationId:'org',ownerUserId:'owner'});await work;
   assert.equal(c.getSnapshot().phase,'idle');assert.equal(c.getSnapshot().creationPending,false);assert.equal(c.getSnapshot().busy,false);
 });
+
+const anon=()=>{throw new IamFailure('unauthenticated',401)};
+test('identity lifecycle requires explicit anonymous check and does not grant a session',async()=>{
+  let calls=0;const c=createSessionCoordinator(api({tenants:async()=>anon(),register:async()=>{calls++},verifyRegistration:async()=>{calls++},requestPasswordReset:async()=>{calls++},confirmPasswordReset:async()=>{calls++}}));
+  await c.identity('register','demo@example.test');assert.equal(calls,0);
+  await c.refresh();await c.identity('register','demo@example.test');assert.equal(c.getSnapshot().identityResult,'request-accepted');
+  const proof={challengeId:'fixture',proof:'fixture',password:'fixture'};
+  await c.identity('verifyRegistration',proof);assert.equal(c.getSnapshot().identityResult,'registration-confirmed');
+  await c.identity('requestPasswordReset','demo@example.test');await c.identity('confirmPasswordReset',proof);
+  assert.equal(c.getSnapshot().identityResult,'reset-confirmed');assert.equal(c.getSnapshot().phase,'anonymous');assert.equal(c.getSnapshot().selected,null);assert.equal(calls,4);
+});
+test('identity preflight detects new authenticated session and does not send POST',async()=>{
+  let authenticated=false,calls=0;
+  const c=createSessionCoordinator(api({tenants:async()=>authenticated?[a]:anon(),register:async()=>{calls++}}));
+  await c.refresh();authenticated=true;await c.identity('register','demo@example.test');
+  assert.equal(calls,0);assert.equal(c.getSnapshot().phase,'ready');assert.equal(c.getSnapshot().failure,'conflict');
+});
+test('identity unknown outcome and invalidation never publish success or retry',async()=>{
+  let calls=0;const c=createSessionCoordinator(api({tenants:async()=>anon(),register:async()=>{calls++;throw new IamFailure('unknown-outcome')}}));
+  await c.refresh();await c.identity('register','demo@example.test');assert.equal(calls,1);assert.equal(c.getSnapshot().identityResult,null);assert.equal(c.getSnapshot().failure,'unknown-outcome');
+  const d=deferred();const other=createSessionCoordinator(api({tenants:async()=>anon(),register:async()=>d.promise}));
+  await other.refresh();const run=other.identity('register','demo@example.test');await Promise.resolve();other.invalidate();d.resolve();await run;
+  assert.equal(other.getSnapshot().phase,'idle');assert.equal(other.getSnapshot().identityResult,null);
+});
