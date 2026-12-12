@@ -236,6 +236,19 @@
       "decision": "EXECUTE_REQUIRED"
     },
     {
+      "path": ".github/workflows/rm-frontend-native-iam.yml",
+      "reviewedBlob": "270921afd085c71e298220f8259d4de80bbb881e",
+      "domainHint": "FRONTEND_IAM",
+      "mandatoryRelease": false,
+      "directReview": [
+        "FRONTEND_FIXTURES",
+        "LOCKED_REACT_BUILD",
+        "INTEGRATED_JAR_HTTPS_CANDIDATE"
+      ],
+      "closure": "UNQUALIFIED",
+      "decision": "EXECUTE_REQUIRED"
+    },
+    {
       "path": ".github/workflows/rm-fx-r0-mock-qualification.yml",
       "reviewedBlob": "5e0e4846efa523d97faa4d8b901b9bead24aeb67",
       "domainHint": "FX",

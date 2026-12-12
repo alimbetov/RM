@@ -6,8 +6,5 @@ function run(args) {
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
-if (!existsSync('package-lock.json')) {
-  console.warn('Initial dependency resolution: generate and review package-lock.json before qualification.');
-  run(['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund']);
-}
+if (!existsSync('package-lock.json')) throw new Error('Canonical frontend package-lock.json required');
 run(['ci','--no-audit','--no-fund']);

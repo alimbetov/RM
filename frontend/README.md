@@ -1,6 +1,6 @@
 # RM React Foundation — non-live smoke candidate
 Same repository, Java backend remains at root. Node 22.12+ and npm, JDK 21, Maven 3.9+.
-The first install resolves pinned direct dependencies and creates package-lock.json. Review and commit that lock before reproducible acceptance; it is intentionally not fabricated.
+Canonical package-lock.json recovered from successful CI artifact 16593439369; Maven frontend installation now requires it and executes npm ci.
 ```bash
 mvn clean package -Pfrontend
 java -jar target/rm-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev,frontend-smoke --server.address=127.0.0.1
@@ -50,3 +50,6 @@ ORG-P10/P11/P12: role list/create/activation, grant/revoke, employee assignment/
 
 ## P0-0 R5A.5 / R5D — share code and warehouse scope candidate
 Recipient supplies trusted tenant UUID from owner, issues server token (10-minute server TTL), shares out of band, may revoke. Owner redeems in selected tenant; invitation is accepted separately by existing versioned flow. Token kept only in current memory/DOM, cleared on session commands, invalidation and expiry; hiding is not revocation. No token URL/log or persistent journal. Existing UUID invitation remains qualification fallback. Warehouse selector reads existing ORG locations with type WAREHOUSE; requires ORGANIZATION_LOCATION_READ separately from TENANT_RBAC_MANAGE. ORG-P14 uses real paged staff/member scope rows, active warehouse/member check for assignment, read-after-write pair verification; no permission inference from scope. Revocation of an absent pair may be a valid server no-op but is not claimed as observed revoked state. Existing inactive warehouses visible for revocation. Real cross-tenant, concurrency, revocation, browser and mail qualification remain open. No new server APIs or permission changes.
+
+## R6A candidate
+Canonical lock from R5D successful run; dedicated integrated JAR/PG17/HTTPS desktop browser job added. Disposable test-only account preparation is not a registration UI test. Real CA trust required, no ignoreHTTPSErrors; no browser traces/videos/screenshots. Runtime acceptance requires new exact-SHA logs. See docs/reviews/RM-FE-P0-0-RUNTIME-R6A.md.

@@ -5,6 +5,9 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/rm-frontend-native-iam.yml'
+      - 'pom.xml'
+      - 'src/main/**'
+      - 'src/test/java/kz/rm/iam/FrontendIamBrowserSeed.java'
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,15 +43,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Build candidate and capture resolved lock
+      - name: Build from canonical dependency lock
         working-directory: frontend
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts; fi
+          git ls-files --error-unmatch package-lock.json
+          test -f package-lock.json
           npm ci
           VITE_RM_NATIVE_QUALIFICATION=true npm run build
+          git diff --exit-code -- package-lock.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,3 +61,121 @@ jobs:
           path: |
             frontend/package-lock.json
             frontend/dist/
+
+  integrated-jar-https:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rm
+          POSTGRES_PASSWORD: rm_ci_only
+          POSTGRES_DB: rm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rm -d rm_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      RM_TEST_DB_URL: jdbc:postgresql://localhost:5432/rm_test
+      RM_TEST_DB_USERNAME: rm
+      RM_TEST_DB_PASSWORD: rm_ci_only
+      RM_KMS_ROOT_KEY_BASE64: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+      RM_IAM_EMAIL_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      RM_IAM_EMAIL_LOOKUP_KEY_BASE64: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      RM_IAM_NATIVE_SESSION_KEY_BASE64: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+      RM_IAM_NATIVE_RATE_KEY_BASE64: BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=
+      RM_IAM_PROFILE_ENCRYPTION_KEY_BASE64: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=
+      RM_IAM_PHONE_LOOKUP_KEY_BASE64: BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=
+      RM_URL_SCHEME: https
+      RM_HOSTNAME: localhost
+      RM_URL_PORT: '8443'
+      SERVER_PORT: '8443'
+      VITE_RM_NATIVE_QUALIFICATION: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package integrated exact-SHA JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mvn -B -ntp -Pfrontend -DskipTests clean package
+          git diff --exit-code -- frontend/package-lock.json
+          mkdir -p target/rm-fe-iam-runtime
+          jar=target/rm-0.0.1-SNAPSHOT.jar
+          test -f "$jar"
+          unzip -Z1 "$jar" > target/rm-fe-iam-runtime/jar-entries.txt
+          grep -Fx 'BOOT-INF/classes/static/app/index.html' target/rm-fe-iam-runtime/jar-entries.txt
+          grep -E '^BOOT-INF/classes/static/app/assets/.*\.js$' target/rm-fe-iam-runtime/jar-entries.txt
+          git rev-parse HEAD > target/rm-fe-iam-runtime/sha.txt
+          sha256sum "$jar" frontend/package-lock.json > target/rm-fe-iam-runtime/checksums.txt
+      - name: Prepare disposable verified identities
+        shell: bash
+        env:
+          RM_FE_IAM_BROWSER_SEED: 'true'
+          RM_URL_MIGRATION_SEED: 'true'
+        run: |
+          set -euo pipefail
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "RM_FE_IAM_PASSWORD=$password" >> "$GITHUB_ENV"
+          export RM_FE_IAM_PASSWORD="$password"
+          mvn -B -ntp -Dtest=FrontendIamBrowserSeed test
+          test -s target/rm-fe-iam-kato.txt
+      - name: Install browser and trusted disposable TLS certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd frontend && npx playwright install --with-deps chromium)
+          sudo apt-get install -y libnss3-tools
+          umask 077
+          tls="$RUNNER_TEMP/rm-fe-iam-tls"
+          mkdir -p "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=RM disposable CI CA' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$tls/ca.key" -out "$tls/ca.crt"
+          openssl req -new -newkey rsa:2048 -nodes -subj '/CN=localhost' -keyout "$tls/server.key" -out "$tls/server.csr"
+          printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$tls/extensions"
+          openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial -days 1 -extfile "$tls/extensions" -out "$tls/server.crt"
+          openssl pkcs12 -export -in "$tls/server.crt" -inkey "$tls/server.key" -certfile "$tls/ca.crt" -out "$tls/server.p12" -passout pass:rm-ci-disposable
+          sudo cp "$tls/ca.crt" /usr/local/share/ca-certificates/rm-ci.crt
+          sudo update-ca-certificates
+          mkdir -p "$HOME/.pki/nssdb"
+          if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password; fi
+          certutil -A -d "sql:$HOME/.pki/nssdb" -n rm-disposable-ci -t 'C,,' -i "$tls/ca.crt"
+      - name: Run actual HTTPS browser against packaged PostgreSQL application
+        shell: bash
+        env:
+          RM_RUN_NATIVE_IAM: 'true'
+          RM_SMOKE_BASE_URL: https://localhost:8443
+        run: |
+          set -euo pipefail
+          tls="$RUNNER_TEMP/rm-fe-iam-tls"
+          export RM_FE_IAM_KATO="$(cat target/rm-fe-iam-kato.txt)"
+          java -jar target/rm-0.0.1-SNAPSHOT.jar --spring.profiles.active=test,frontend-smoke --server.address=127.0.0.1 --server.ssl.enabled=true --server.ssl.key-store="$tls/server.p12" --server.ssl.key-store-type=PKCS12 --server.ssl.key-store-password=rm-ci-disposable --rm.security.native.qualification-enabled=true > "$RUNNER_TEMP/rm-fe-iam-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 120); do
+            if curl --silent --fail --cacert "$tls/ca.crt" https://localhost:8443/api/v1/health > target/rm-fe-iam-runtime/health.json; then break; fi
+            kill -0 "$pid" || { echo "Application exited before TLS readiness; inspect local runtime"; exit 1; }
+            sleep 2
+          done
+          curl --silent --fail --cacert "$tls/ca.crt" https://localhost:8443/api/v1/health > target/rm-fe-iam-runtime/health.json
+          python3 -c 'import json; assert json.load(open("target/rm-fe-iam-runtime/health.json"))["status"]=="UP"'
+          (cd frontend && npm run smoke -- native-iam-enterprise-journey.spec.mjs --project=desktop --workers=1 --reporter=line) | tee target/rm-fe-iam-runtime/browser.log
+      - name: Publish non-secret runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-fe-iam-runtime-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-fe-iam-runtime/
