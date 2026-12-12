@@ -264,6 +264,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(receipt,'Оформить приход').click();
     await expect(stock.getByRole('region',{name:'Карточка прихода'})).toContainText('0 + 10 → 10');
     await expect(stock.getByRole('region',{name:'Позиция склада'})).toContainText('На руках 10 · Резерв 0 · Доступно 10');
+    console.log('RM_COMMERCE_ACCEPTED RECEIPT_10_SERVER_READBACK');
     console.log('RM_COMMERCE_STAGE MANUAL_ORDER');
     await button(owner,'Sales — Заказы').click();
     const sales=owner.getByRole('region',{name:'Заказы',exact:true});
@@ -285,10 +286,13 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(sales,'Загрузить склады заказа').click();
     await button(sales,'Очередь комплектации Browser Warehouse').click();
     await expect(sales.getByRole('region',{name:'Очередь комплектации'})).toContainText('CONFIRMED');
-    const orderId=await orderCard.getByRole('heading',{level:4}).innerText();
+    const orderHeading=orderCard.getByRole('heading',{level:4,name:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i});
+    await expect(orderHeading).toHaveCount(1);
+    const orderId=await orderHeading.innerText();
     const reserved=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(reserved.status).toBe(200);
     expect(reserved.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
+    console.log('RM_COMMERCE_ACCEPTED MANUAL_ORDER_RESERVATION_2_STOCK_10_2_8');
     owner.once('dialog',dialog=>dialog.accept());
     await button(sales,'Отменить заказ').click();
     await expect(orderCard).toContainText('CANCELLED');
@@ -297,6 +301,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(released.status).toBe(200);
     expect(released.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===0&&r.available===10)).toBe(true);
     expect((await call(owner,'tenants/'+tenant+'/sales/orders/'+orderId)).body.order.status).toBe('CANCELLED');
+    console.log('RM_COMMERCE_ACCEPTED CANCEL_RELEASE_STOCK_10_0_10');
     console.log('RM_COMMERCE_STAGE BUYER_CHECKOUT');
     // Actual buyer React journey starts from the public card in the verified employee context.
     const publicBuyer=await employeeContext.newPage();
@@ -323,6 +328,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(ownOrder).toContainText('PLACED');
     const secondOrder=await ownOrder.getByRole('heading',{level:2}).innerText();
     expect(secondOrder).not.toBe(orderId);
+    console.log('RM_COMMERCE_ACCEPTED REACT_BUYER_CHECKOUT');
     await owner.bringToFront();
     await button(owner,'Sales — Заказы').click();
     await button(sales.locator('div').filter({has:owner.getByText(secondOrder,{exact:true})}).filter({has:owner.getByRole('button',{name:'Открыть заказ',exact:true})}).last(),'Открыть заказ').click();
@@ -350,6 +356,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const readyStock=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(readyStock.status).toBe(200);
     expect(readyStock.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
+    console.log('RM_COMMERCE_ACCEPTED PHYSICAL_PICKING_STOCK_10_2_8');
     // Physical readiness does not consume stock or complete the order.
     console.log('RM_COMMERCE_STAGE HANDOVER');
     await buyerPage.bringToFront();
@@ -395,6 +402,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(afterReplay.status).toBe(200);
     expect(afterReplay.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
     expect((await call(employee,'buyer/orders/by-qr/'+buyerRef)).body.status).toBe('COMPLETED');
+    console.log('RM_COMMERCE_ACCEPTED SECURE_HANDOVER_AND_REPLAY_STOCK_8_0_8');
     console.log('RM_COMMERCE_STAGE RETURN_REQUEST');
     await buyerPage.bringToFront();
     await button(buyerArea,'Проверить сессию покупателя').click();
@@ -450,6 +458,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const restocked=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(restocked.status).toBe(200);expect(restocked.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===9&&r.reserved===0&&r.available===9)).toBe(true);
     expect((await call(owner,warehouseReturn)).body.summary.state).toBe('RESTOCKED');
+    console.log('RM_COMMERCE_ACCEPTED PHYSICAL_RETURN_AND_REPLAY_STOCK_9_0_9');
     await Promise.allSettled([buyerPage.close(),publicBuyer.close()]);
     await owner.bringToFront();
     await button(owner,'Загрузить полномочия').click();
