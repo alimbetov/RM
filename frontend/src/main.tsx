@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import registry from './design-preview.json';
 import { healthIsUp, healthPath, visiblePages, parsePreviewRoute } from './model';
 import { PreviewPage, implementedPages } from './pages/PreviewPage';
+import {PublicOffer,publicPreviewRef} from './PublicOffer';
 import { QualificationApp } from './session/QualificationApp';
 import { qualificationEnabled } from './session/coordinator';
 import './style.css';
@@ -72,4 +73,5 @@ function App() {
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element missing');
 const qualify=qualificationEnabled(new URL(window.location.href),import.meta.env.VITE_RM_NATIVE_QUALIFICATION,import.meta.env.DEV);
-createRoot(root).render(<StrictMode>{qualify?<QualificationApp/>:<App/>}</StrictMode>);
+const publicRef=publicPreviewRef(new URL(window.location.href),import.meta.env.VITE_RM_NATIVE_QUALIFICATION,import.meta.env.DEV);
+createRoot(root).render(<StrictMode>{publicRef?<PublicOffer reference={publicRef}/>:qualify?<QualificationApp/>:<App/>}</StrictMode>);

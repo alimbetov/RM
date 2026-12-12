@@ -61,6 +61,14 @@ export type StoreOffer={tenantId:string;id:string;catalogItemId:string;title:str
 export type OfferQr={offerId:string;publicRef:string;generation:number;state:'ACTIVE'|'REVOKED';rowVersion:number;issuedAt:string};
 export type ContractChange={kind:'status';status:ContractRow['status']}|{kind:'dates';startsOn:string;endsOn:string|null}|{kind:'renew';extendedEnd:string};
 export const contractTransitions=Object.freeze({DRAFT:['ACTIVE','CANCELLED'],ACTIVE:['CLOSED','CANCELLED'],CLOSED:[],CANCELLED:[]} as const);
+export type StockPosition={tenantId:string;locationId:string;itemId:string;onHand:number;reserved:number;available:number;rowVersion:number};
+export type Receipt={id:string;tenantId:string;locationId:string;itemId:string;delta:number;beforeQuantity:number;afterQuantity:number;recordedAt:string};
+export type OrderSummary={id:string;status:string;totalAmount:number;currency:string;createdAt:string;rowVersion:number};
+export type OrderLine={id:string;offerId:string;catalogItemId:string;titleSnapshot:string;quantity:number;unitPriceSnapshot:number;currency:string};
+export type OrderDetail={order:OrderSummary;lines:OrderLine[]};
+export type OrderEvent={id:string;eventType:string;occurredAt:string};
+export const orderStates=Object.freeze(['PLACED','CONFIRMED','PREPARING','READY_FOR_PICKUP','REVERSE_PICK_PENDING','OUT_FOR_DELIVERY','COMPLETED','CANCELLED','REJECTED'] as const);
+export type OrderState=typeof orderStates[number];
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -175,6 +183,23 @@ export function publicOfferPath(location:URL,ref:string):string{
  if(!/^[A-Za-z0-9_-]{32}$/.test(ref))throw new IamFailure('invalid');
  return iamBase(location).slice(0,-4)+'public/storefront/offers/'+ref+'?locale=ru';
 }
+function quantityNumber(x:unknown):x is number{return typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=9999999999.9999;}
+function stockRow(x:unknown,t:string):StockPosition|null{
+ if(!isObject(x)||x.tenantId!==t||!isUuid(x.locationId)||!isUuid(x.itemId)||!quantityNumber(x.onHand)||!quantityNumber(x.reserved)||!quantityNumber(x.available)||x.onHand<0||x.reserved<0||x.available<0||!integer(x.rowVersion))return null;
+ return {tenantId:t,locationId:x.locationId,itemId:x.itemId,onHand:x.onHand,reserved:x.reserved,available:x.available,rowVersion:x.rowVersion};
+}
+function receiptRow(x:unknown,t:string):Receipt|null{
+ if(!isObject(x)||x.tenantId!==t||!isUuid(x.id)||!isUuid(x.locationId)||!isUuid(x.itemId)||x.reasonCode!=='RECEIPT'||!quantityNumber(x.delta)||x.delta<=0||!quantityNumber(x.beforeQuantity)||!quantityNumber(x.afterQuantity)||!dateTime(x.recordedAt))return null;
+ return {id:x.id,tenantId:t,locationId:x.locationId,itemId:x.itemId,delta:x.delta,beforeQuantity:x.beforeQuantity,afterQuantity:x.afterQuantity,recordedAt:x.recordedAt};
+}
+function orderRow(x:unknown):OrderSummary|null{
+ if(!isObject(x)||!isUuid(x.id)||!orderStates.some(s=>s===x.status)||!quantityNumber(x.totalAmount)||x.totalAmount<0||typeof x.currency!=='string'||! /^[A-Z]{3}$/.test(x.currency)||!dateTime(x.createdAt)||!integer(x.rowVersion))return null;
+ return {id:x.id,status:x.status as string,totalAmount:x.totalAmount,currency:x.currency,createdAt:x.createdAt,rowVersion:x.rowVersion};
+}
+function orderLine(x:unknown):OrderLine|null{
+ if(!isObject(x)||!isUuid(x.id)||!isUuid(x.offerId)||!isUuid(x.catalogItemId)||typeof x.titleSnapshot!=='string'||!integer(x.quantity)||x.quantity<1||!quantityNumber(x.unitPriceSnapshot)||x.unitPriceSnapshot<0||typeof x.currency!=='string'||! /^[A-Z]{3}$/.test(x.currency))return null;
+ return {id:x.id,offerId:x.offerId,catalogItemId:x.catalogItemId,titleSnapshot:x.titleSnapshot,quantity:x.quantity,unitPriceSnapshot:x.unitPriceSnapshot,currency:x.currency};
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -227,7 +252,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
     return 'page='+page+'&size=20';
   }
-  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'crm/contracts'|'tasks'|'catalog/items'|'catalog/groups'|'storefront'|'storefront/offers',id?:string){
+  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'crm/contracts'|'tasks'|'catalog/items'|'catalog/groups'|'storefront'|'storefront/offers'|'inventory'|'sales/orders',id?:string){
     if(!isUuid(tenantId)||(id!==undefined&&!isUuid(id)))throw new IamFailure('invalid');
     return 'tenants/'+tenantId+'/'+domain+(id===undefined?'':'/'+id);
   }
@@ -436,7 +461,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       const item=catalogItem(v.item,t,id),price=v.effectivePrice===null?null:catalogPrice(v.effectivePrice);
       if(!item||(v.effectivePrice!==null&&!price))throw new IamFailure('invalid-response');
       let assignment:CatalogAssignment|null=null;
-      if(v.groupAssignment!==null){const g=v.groupAssignment;if(!isObject(g)||g.itemId!==id||!isUuid(g.groupId)||!integer(g.revision)||g.revision<1)throw new IamFailure('invalid-response');assignment={itemId:id,groupId:g.groupId,revision:g.revision};}
+      if(v.groupAssignment!==null){const g=v.groupAssignment;if(!isObject(g)||g.itemId!==id||!integer(g.revision))throw new IamFailure('invalid-response');if(g.revision===0&&g.groupId===null)assignment=null;else{if(g.revision<1||!isUuid(g.groupId))throw new IamFailure('invalid-response');assignment={itemId:id,groupId:g.groupId,revision:g.revision};}}
       return {item,sourceName:v.sourceName,effectivePrice:price,groupAssignment:assignment};
     },
     async catalogPrices(t:string,id:string,page=0):Promise<IamPage<CatalogPrice>>{
@@ -576,6 +601,44 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
         const v=contractRow(await json(await post(domainPath(t,'crm/contracts',old.id)+'/'+suffix,200,body,undefined,method),true),t,old.customerId);
         if(!v||v.id!==old.id||v.rowVersion!==old.rowVersion+1||v.status!==(change.kind==='status'?change.status:old.status)||change.kind==='dates'&&(v.startsOn!==change.startsOn||v.endsOn!==change.endsOn)||change.kind==='renew'&&v.endsOn!==change.extendedEnd)throw new IamFailure('unknown-outcome');return v;
       });
+    },
+    async stock(t:string,page=0,availableOnly=false):Promise<IamPage<StockPosition>>{
+      return pageResult(await json(await request(domainPath(t,'inventory')+'/positions?'+pageQuery(page)+'&availableOnly='+availableOnly,'GET',200)),page,x=>stockRow(x,t),x=>x.locationId+':'+x.itemId);
+    },
+    async stockPosition(t:string,location:string,item:string):Promise<StockPosition>{
+      if(!isUuid(location)||!isUuid(item))throw new IamFailure('invalid');
+      const v=stockRow(await json(await request(domainPath(t,'inventory')+'/positions/'+location+'/'+item,'GET',200)),t);
+      if(!v||v.locationId!==location||v.itemId!==item)throw new IamFailure('invalid-response');return v;
+    },
+    async receipts(t:string,page=0):Promise<IamPage<Receipt>>{
+      return pageResult(await json(await request(domainPath(t,'inventory')+'/receipts?'+pageQuery(page),'GET',200)),page,x=>receiptRow(x,t),r=>r.id);
+    },
+    async receipt(t:string,id:string):Promise<Receipt>{
+      const v=receiptRow(await json(await request(domainPath(t,'inventory')+'/receipts/'+id,'GET',200)),t);
+      if(!v||v.id!==id)throw new IamFailure('invalid-response');return v;
+    },
+    async receiveStock(t:string,location:string,item:string,qty:string,key:string):Promise<string>{
+      if(!isUuid(location)||!isUuid(item)||!/^\d{1,10}(\.\d{1,4})?$/.test(qty)||Number(qty)<=0)throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=await json(await post(domainPath(t,'inventory')+'/receipts',200,{locationId:location,itemId:item,quantity:Number(qty),requestKey:key}),true);
+        if(!isObject(v)||v.tenantId!==t||v.locationId!==location||v.itemId!==item||!isUuid(v.id)||v.delta!==Number(qty)||!quantityNumber(v.before)||!quantityNumber(v.after))throw new IamFailure('unknown-outcome');return v.id;
+      });
+    },
+    async orders(t:string,page=0,status?:OrderState):Promise<IamPage<OrderSummary>>{
+      if(status&&!orderStates.includes(status))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(t,'sales/orders')+'?'+pageQuery(page)+(status?'&status='+status:''),'GET',200)),page,orderRow,o=>o.id);
+    },
+    async order(t:string,id:string):Promise<OrderDetail>{
+      const v=await json(await request(domainPath(t,'sales/orders',id),'GET',200));
+      if(!isObject(v))throw new IamFailure('invalid-response');const order=orderRow(v.order);
+      if(!order||order.id!==id)throw new IamFailure('invalid-response');
+      return {order,lines:parsedList(v.lines,orderLine,l=>l.id)};
+    },
+    async orderEvents(t:string,id:string,page=0):Promise<OrderEvent[]>{
+      return parsedList(await json(await request(domainPath(t,'sales/orders',id)+'/events?'+pageQuery(page),'GET',200)),x=>{
+        if(!isObject(x)||!isUuid(x.id)||typeof x.eventType!=='string'||!dateTime(x.occurredAt))return null;
+        return {id:x.id,eventType:x.eventType,occurredAt:x.occurredAt};
+      },x=>x.id);
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
       if(!isUuid(tenantId))throw new IamFailure('invalid');

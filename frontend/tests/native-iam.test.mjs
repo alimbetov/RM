@@ -249,3 +249,22 @@ test('contract terminal transition and renew enforce owner semantics',async()=>{
  await client.changeContract(id,row,'2027-01-01',{kind:'renew',extendedEnd:'2027-03-01'});
  assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/crm/contracts/'+org+'/renew');
 });
+
+test('catalog detail accepts exact unassigned revision zero sentinel',async()=>{
+ const {client}=fixture([json({item:skuFixture,sourceName:'Fixture',effectivePrice:null,groupAssignment:{itemId:org,revision:0,groupId:null}}),json({item:skuFixture,sourceName:'Fixture',effectivePrice:null,groupAssignment:{itemId:org,revision:0,groupId:id}})]);
+ assert.equal((await client.catalogDetail(id,org,taskFixture.dueAt)).groupAssignment,null);
+ await assert.rejects(client.catalogDetail(id,org,taskFixture.dueAt),{kind:'invalid-response'});
+});
+test('stock receipts bind exact tenant, location and item',async()=>{
+ const row={tenantId:id,locationId:org,itemId:id,onHand:2,reserved:0,available:2,rowVersion:0};
+ const {client,calls}=fixture([json(row),csrf(),json({id:org,tenantId:id,locationId:org,itemId:id,delta:2,before:0,after:2})]);
+ assert.equal((await client.stockPosition(id,org,id)).onHand,2);
+ assert.equal(await client.receiveStock(id,org,id,'2','stable-key'),org);
+ assert.deepEqual(JSON.parse(calls[2].init.body),{locationId:org,itemId:id,quantity:2,requestKey:'stable-key'});
+});
+test('sales order detail excludes unrelated buyer data and rejects foreign id',async()=>{
+ const order={id:org,status:'PLACED',totalAmount:12,currency:'KZT',createdAt:taskFixture.dueAt,rowVersion:0,buyerEmail:'private'};
+ const {client}=fixture([json({order,lines:[]}),json({order:{...order,id},lines:[]})]);
+ assert.equal((await client.order(id,org)).order.buyerEmail,undefined);
+ await assert.rejects(client.order(id,org),{kind:'invalid-response'});
+});

@@ -1,5 +1,6 @@
 import type {FormEvent} from 'react';
 import {CatalogPanel} from './CatalogPanel';
+import {CommercePanel} from './CommercePanel';
 import {contractTransitions} from '../api/nativeIam';
 import {taskTitles,taskStates,taskTransitions,interactionKinds} from '../api/nativeIam';
 import type {CustomerFilter,TaskTitle,TaskState,TaskMove} from '../api/nativeIam';
@@ -20,9 +21,10 @@ export function BusinessPanel({session,state}:{session:ReturnType<typeof createS
   function save(e:FormEvent<HTMLFormElement>,edit=false,person=false){e.preventDefault();const d=new FormData(e.currentTarget),name=String(d.get('name')??'');if(d.has('kato'))void session.saveCustomerRegion(name,person?'PERSON':'COMPANY',edit,String(d.get('kato')??''));else if(person)void session.savePerson(name,edit);else void session.saveCompany(name,edit);}
   return <section className="rm-panel" aria-label="Рабочие модули CRM и Tasks">
     <h2>Рабочие модули</h2><p>Закрытая HTTPS-квалификация. Реальные данные выбранного предприятия, доступ определяет сервер.</p>
-    <div className="rm-actions"><button onClick={()=>void session.loadCrm()}>CRM — Клиенты</button><button onClick={()=>void session.loadTasks()}>Tasks — Мои задачи</button><button onClick={()=>void session.loadCatalog()}>Catalog — Товары и услуги</button></div>
+    <nav className="rm-actions" aria-label="Модули предприятия"><button aria-pressed={view?.kind==='crm'} onClick={()=>void session.loadCrm()}>CRM — Клиенты</button><button aria-pressed={view?.kind==='tasks'} onClick={()=>void session.loadTasks()}>Tasks — Мои задачи</button><button aria-pressed={view?.kind==='catalog'} onClick={()=>void session.loadCatalog()}>Catalog — Товары и услуги</button><button aria-pressed={view?.kind==='inventory'} onClick={()=>void session.loadInventory()}>Inventory — Склад</button><button aria-pressed={view?.kind==='sales'} onClick={()=>void session.loadSales()}>Sales — Заказы</button></nav>
     {hold&&<p role="alert">Неизвестный исход предыдущей бизнес-команды. Запись заблокирована до ручной сверки результата. Перезагрузка не доказывает отмену операции.</p>}
     <CatalogPanel session={session} state={state}/>
+    <CommercePanel session={session} state={state}/>
     {view?.kind==='crm'&&<section data-view-id="CRM-P01" aria-label="Реестр клиентов">
       <h3>Клиенты</h3><button onClick={()=>void session.loadKato()}>Загрузить регионы КАТО</button>
       {view.confirmed&&<p role="status">Компания подтверждена повторным чтением.</p>}
