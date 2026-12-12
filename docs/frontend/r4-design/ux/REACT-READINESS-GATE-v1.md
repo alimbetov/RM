@@ -15,3 +15,6 @@ Owner-approved Monorepo + single service smoke. Candidate from 55afcf7f3f98cee80
 
 ## R4.1–R5.2 page engineering
 Parent c43c69856d52f6c1573dad167f8bcc379422ac2b. 27 page definitions projected from b4cbca8c01695c9dff31360480a326f6520402ea: IAM-P01..05, CRM-P01..10, TSK-P01..12. Shared field/table/detail components plus CRM list filter/pagination, task list/board, isolated draft forms, hash navigation; 196 remaining catalog placeholders. Source review only; selector and effective permissions remain HOLD; no new API, no CORS/Java changes. Actual build/browser tests pending. Previous parent pg-3 log 150237687710 observed EXPLICIT_NULL for 11 fields across seven operations in both MVC and native HTTP, but job FAILURE; no FAS or live admission change.
+
+## §21 P0-0 candidate implementation
+Parent e5dfb41235667ac3dc1c85034e1a7f40b686add5. P0-0 13/13 candidate IDs previewed; 8 added, total 35/223. Typed Native IAM candidate: csrf, login/logout, own tenants, select, create; not mounted. UI-GAP-01 remains OPEN. No new Java/HTTP routes or permissions; no G1/G2 promotion. Source reconciled against native auth/access OpenAPI, controller and frozen inventory. Tests authored, actual execution pending. See [P0-0 implementation report](../../../reviews/RM-FE-P0-0-SESSION-CONTEXT-R1.md).

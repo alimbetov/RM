@@ -28,8 +28,14 @@ test('preview routes are scoped to the design workplace and reject malformed has
   assert.deepEqual(parsePreviewRoute('#WP-13/CRM-P01',registry.pages,ids),{workspace:'WP-13',page:null});
   assert.deepEqual(parsePreviewRoute('#https://example.test',registry.pages,ids),{workspace:'WP-01',page:null});
 });
-test('27 unique authored page definitions reconcile with the projection',()=>{
+test('35 unique authored page definitions reconcile with the projection',()=>{
   const d=JSON.parse(fs.readFileSync(new URL('../src/pages/definitions.json',import.meta.url)));
-  assert.equal(d.pages.length,27);assert.equal(new Set(d.pages.map(p=>p.id)).size,27);
+  assert.equal(d.pages.length,35);assert.equal(new Set(d.pages.map(p=>p.id)).size,35);
   for(const p of d.pages){assert.ok(registry.pages.some(x=>x.id===p.id));assert.ok(p.operations.length);assert.ok(p.groups.length);}
+});
+
+test('P0-0 required views exist without implying runtime admission',()=>{
+  const d=JSON.parse(fs.readFileSync(new URL('../src/pages/definitions.json',import.meta.url)));
+  for(const id of ['IAM-P01','IAM-P02','IAM-P03','IAM-P04','IAM-P05','IAM-P06','IAM-P11','ORG-P05','ORG-P08','ORG-P10','ORG-P11','ORG-P12','ORG-P14'])assert.ok(d.pages.some(p=>p.id===id),id);
+  assert.ok(d.pages.find(p=>p.id==='IAM-P06').groups[0].fields.some(f=>f.path==='$.additional'&&f.required));
 });

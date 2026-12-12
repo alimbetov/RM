@@ -2290,6 +2290,733 @@
           ]
         }
       ]
+    },
+    {
+      "id": "IAM-P06",
+      "kind": "form",
+      "layout": "Форма предприятия, результат создания",
+      "guard": "Повтор после потери ответа через повторное чтение доступных предприятий; не создавать дубликаты.",
+      "links": [
+        "ORG-P01",
+        "RAD-P01"
+      ],
+      "operations": [
+        "rmIamCreateTenant"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamCreateTenant",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.tenantId",
+              "label": "Идентификатор",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.legalName",
+              "label": "Юридическое имя",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 300,
+              "selector": null
+            },
+            {
+              "path": "$.displayName",
+              "label": "Название",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 200,
+              "selector": null
+            },
+            {
+              "path": "$.countryCode",
+              "label": "Страна",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.additional",
+              "label": "Дополнительное предприятие",
+              "control": "checkbox",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IAM-P11",
+      "kind": "route",
+      "layout": "Входящие приглашения, детали, acceptance, код отдельно",
+      "guard": "Разные версии приглашений не взаимозаменяемы; повтор проверяет durable результат.",
+      "links": [
+        "ORG-P07",
+        "IAM-P05"
+      ],
+      "operations": [
+        "rmIamRevokeInvitationCode",
+        "rmIamOwnInvitations",
+        "listVersionedInvitations",
+        "rmIamIssueInvitationCode",
+        "rmIamAcceptInvitation",
+        "acceptVersioned"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamOwnInvitations",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[].displayName",
+              "label": "Предприятие",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].tenantId",
+              "label": "Контекст",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P05",
+      "kind": "route",
+      "layout": "Реестр складов, форма, карточка и lifecycle",
+      "guard": "Складской scope проверять при reopen; не считать назначение частью создания.",
+      "links": [
+        "ORG-P14"
+      ],
+      "operations": [
+        "searchOrganizationLocations",
+        "getOrganizationLocation",
+        "createOrganizationLocation",
+        "closeOrganizationLocation",
+        "deactivateOrganizationLocation",
+        "reactivateOrganizationLocation",
+        "updateOrganizationLocation"
+      ],
+      "groups": [
+        {
+          "operation": "searchOrganizationLocations",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].name",
+              "label": "Склад",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].addressLine",
+              "label": "Адрес",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "INACTIVE",
+                "CLOSED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "createOrganizationLocation",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.type",
+              "label": "Тип",
+              "control": "system",
+              "required": true,
+              "options": [
+                "BRANCH",
+                "WAREHOUSE",
+                "POINT_OF_SALE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.name",
+              "label": "Название склада",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.katoCode",
+              "label": "Территория",
+              "control": "selector",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            },
+            {
+              "path": "$.addressLine",
+              "label": "Адрес",
+              "control": "text",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P08",
+      "kind": "dialog",
+      "layout": "Форма приглашения, выбранная схема, результат",
+      "guard": "Invite и redeem — разные actors; не считать отправку подтвержденным членством.",
+      "links": [
+        "ORG-P09",
+        "ORG-P06"
+      ],
+      "operations": [
+        "rmIamInviteMember",
+        "rmIamRedeemInvitationCode",
+        "inviteVersioned"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamInviteMember",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.userId",
+              "label": "Пользователь",
+              "control": "selector",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P10",
+      "kind": "route",
+      "layout": "Список ролей, создание, смена активности",
+      "guard": "Не создавать системные/глобальные роли через tenant форму.",
+      "links": [
+        "ORG-P11"
+      ],
+      "operations": [
+        "rmIamListRoles",
+        "rmIamRolesPage",
+        "rmIamCreateRole",
+        "rmIamSetRoleActive"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamRolesPage",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "active",
+              "label": "Активные",
+              "control": "checkbox",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "page",
+              "label": "Страница",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "size",
+              "label": "Размер",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "rmIamRolesPage",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].code",
+              "label": "Код",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].displayName",
+              "label": "Название",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].active",
+              "label": "Активность",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "rmIamCreateRole",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.code",
+              "label": "Код",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.displayName",
+              "label": "Название",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 120,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P11",
+      "kind": "route",
+      "layout": "Матрица ролей/разрешений, назначения, отзыв",
+      "guard": "Нет optimistic grant; перечитать effective access, owner не универсальный bypass.",
+      "links": [
+        "ORG-P12"
+      ],
+      "operations": [
+        "rmIamUnassignRole",
+        "rmIamUnassignOwnRole",
+        "rmIamRevokePermission",
+        "rmIamRoleAssignments",
+        "rmIamAssignmentsPage",
+        "rmIamRolePermissions",
+        "rmIamAssignRole",
+        "rmIamAssignOwnRole",
+        "rmIamGrantPermission"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamRolePermissions",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[]",
+              "label": "Разрешение",
+              "control": "display",
+              "required": false,
+              "options": [
+                "TENANT_RBAC_MANAGE",
+                "CRM_READ",
+                "ORGANIZATION_LOCATION_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ",
+                "SALES_ORDER_CREATE",
+                "SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CONFIRM",
+                "SALES_ORDER_CANCEL",
+                "SALES_ORDER_FULFILL",
+                "SALES_RETURN_REVIEW",
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST",
+                "SALES_PACKAGING_MANAGE",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST",
+                "INVENTORY_RESERVE",
+                "INVENTORY_RELEASE",
+                "INVENTORY_FULFILL",
+                "CRM_PII_READ",
+                "CRM_WRITE",
+                "ORGANIZATION_LOCATION_WRITE",
+                "INVENTORY_SETTINGS_MANAGE",
+                "FILES_UPLOAD",
+                "FILES_READ",
+                "FILES_ATTACH",
+                "FILES_DETACH",
+                "FILES_DELETE",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH",
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TASK_READ",
+                "TASK_MANAGE",
+                "TASK_EXECUTE",
+                "REPORT_READ",
+                "REPORT_GENERATE",
+                "REPORT_AUDIENCE_MANAGE",
+                "REPORT_RETENTION_MANAGE",
+                "EVT_PREVIEW",
+                "EVT_POLICY_MANAGE",
+                "EVT_SIMULATE",
+                "EVT_INAPP_QUALIFY",
+                "EVT_INBOX_READ",
+                "EVT_WORKER_DISCOVER",
+                "EVT_OBSERVE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P12",
+      "kind": "route",
+      "layout": "Раздельные own/member grants, scopes, read-only summary",
+      "guard": "Не объединять own и чужие права; пустой enum не означает public.",
+      "links": [
+        "ORG-P07"
+      ],
+      "operations": [
+        "rmIamOwnEffectiveAccess",
+        "rmIamOwnFunctionalRoles",
+        "rmIamMemberEffectiveAccess"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamMemberEffectiveAccess",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.membershipStatus",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.eligible",
+              "label": "Допуск",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.effective.membershipRole",
+              "label": "Членство",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.effective.rbacEnforced",
+              "label": "Режим RBAC",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.effective.functionalRoles[]",
+              "label": "Функциональная роль",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.effective.permissions[]",
+              "label": "Разрешение",
+              "control": "display",
+              "required": false,
+              "options": [
+                "TENANT_RBAC_MANAGE",
+                "CRM_READ",
+                "ORGANIZATION_LOCATION_READ",
+                "INVENTORY_STOCK_READ",
+                "SALES_ORDER_READ",
+                "SALES_ORDER_CREATE",
+                "SALES_PROPOSAL_RESPOND",
+                "SALES_ORDER_CONFIRM",
+                "SALES_ORDER_CANCEL",
+                "SALES_ORDER_FULFILL",
+                "SALES_RETURN_REVIEW",
+                "SALES_RETURN_RECEIVE",
+                "SALES_RETURN_INSPECT",
+                "SALES_RETURN_POST",
+                "SALES_PACKAGING_MANAGE",
+                "INVENTORY_RECEIVE",
+                "INVENTORY_ADJUST",
+                "INVENTORY_RESERVE",
+                "INVENTORY_RELEASE",
+                "INVENTORY_FULFILL",
+                "CRM_PII_READ",
+                "CRM_WRITE",
+                "ORGANIZATION_LOCATION_WRITE",
+                "INVENTORY_SETTINGS_MANAGE",
+                "FILES_UPLOAD",
+                "FILES_READ",
+                "FILES_ATTACH",
+                "FILES_DETACH",
+                "FILES_DELETE",
+                "CATALOG_READ",
+                "CATALOG_WRITE",
+                "CATALOG_PRICE_MANAGE",
+                "CATALOG_PUBLISH",
+                "STOREFRONT_OFFER_MANAGE",
+                "STOREFRONT_OFFER_PUBLISH",
+                "TASK_READ",
+                "TASK_MANAGE",
+                "TASK_EXECUTE",
+                "REPORT_READ",
+                "REPORT_GENERATE",
+                "REPORT_AUDIENCE_MANAGE",
+                "REPORT_RETENTION_MANAGE",
+                "EVT_PREVIEW",
+                "EVT_POLICY_MANAGE",
+                "EVT_SIMULATE",
+                "EVT_INAPP_QUALIFY",
+                "EVT_INBOX_READ",
+                "EVT_WORKER_DISCOVER",
+                "EVT_OBSERVE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ORG-P14",
+      "kind": "panel",
+      "layout": "Склад, персонал, назначение/отзыв, scopes",
+      "guard": "Изоляция склада; при revocation перечитать права и очистить недоступный кэш.",
+      "links": [
+        "ORG-P12"
+      ],
+      "operations": [
+        "rmIamRevokeWarehouseStaff",
+        "rmIamMemberWarehouseScopes",
+        "rmIamWarehouseStaff",
+        "rmIamAssignWarehouseStaff"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamWarehouseStaff",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "state",
+              "label": "Статус",
+              "control": "select",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "REVOKED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "page",
+              "label": "Страница",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "size",
+              "label": "Размер",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "rmIamWarehouseStaff",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].userId",
+              "label": "Сотрудник",
+              "control": "reference",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].state",
+              "label": "Назначение",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].warehouseStatus",
+              "label": "Склад",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].grantedAt",
+              "label": "Назначен",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].rowVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
     }
   ]
 }

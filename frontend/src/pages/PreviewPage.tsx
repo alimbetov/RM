@@ -62,7 +62,7 @@ export function PreviewPage({pageId,onNavigate,allowed}:{pageId:string;onNavigat
       if(g.direction==='query'&&['CRM-P01','TSK-P01'].includes(pageId))return null;
       if(g.direction==='response'&&pageId==='CRM-P01')return <CustomerList key={i} group={g}/>;
       if(g.direction==='response'&&pageId==='TSK-P01')return <TaskList key={i} group={g}/>;
-      if(g.direction==='response')return <DataGroup key={i} group={g} rows={samples[g.operation]??[]} detail={['CRM-P04','CRM-P08','TSK-P04'].includes(pageId)}/>;
+      if(g.direction==='response')return <DataGroup key={i} group={g} rows={samples[g.operation]??[]} detail={['CRM-P04','CRM-P08','TSK-P04','ORG-P12'].includes(pageId)}/>;
       if(g.direction==='request'||g.direction==='query')return <DemoForm key={i} group={g}/>;
       return <section key={i} className="rm-panel"><h3>{g.operation}</h3><p>Контекст · HOLD</p></section>;
     })}

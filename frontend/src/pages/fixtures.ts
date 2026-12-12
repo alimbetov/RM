@@ -18,6 +18,12 @@ export const samples: Record<string, Sample[]> = {
   taskNativeQueue:[{title:'Демо: проверить договор',state:'OPEN',dueAt:'2026-12-15T09:00:00Z',assigneeUserId:null}],
   taskNativeHistory:[{action:'CREATED',from:null,to:'OPEN',occurredAt:'2026-12-10T09:00:00Z',reasonCode:null}],
   taskNativeUnavailable:[{title:'Демо: требуется проверка ответственности',state:'BLOCKED',assigneeUserId:null}],
+  rmIamOwnInvitations:[{displayName:'Демо приглашение'}],
+  searchOrganizationLocations:[{name:'Демо склад',addressLine:'Демонстрационный адрес',status:'ACTIVE'}],
+  rmIamRolesPage:[{code:'DEMO_VIEW',displayName:'Демо просмотр',active:true}],
+  rmIamRolePermissions:[{'$[]':'DEMO — не серверное разрешение'}],
+  rmIamMemberEffectiveAccess:[{membershipStatus:'ACTIVE',eligible:false,'effective.membershipRole':'DEMO','effective.rbacEnforced':true,'effective.functionalRoles[]':null,'effective.permissions[]':null}],
+  rmIamWarehouseStaff:[{userId:null,state:'ACTIVE',warehouseStatus:'ACTIVE',grantedAt:'2026-12-01T09:00:00Z'}],
   rmIamOwnTenants:[{displayName:'Демо предприятие',membershipRole:'OWNER'},{displayName:'Демо подразделение',membershipRole:'MANAGER'}]
 };
 export const taskStates = ['OPEN','IN_PROGRESS','BLOCKED','COMPLETED','ARCHIVED','QUEUED','CANCELLED'];
