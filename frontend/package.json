@@ -10,7 +10,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/native-iam.test.mjs",
+    "test": "node --experimental-strip-types --test tests/model.test.mjs tests/native-iam.test.mjs tests/session.test.mjs",
     "smoke": "playwright test"
   },
   "dependencies": {

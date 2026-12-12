@@ -21,3 +21,17 @@ Playwright suite tests actual JAR served at local loopback and deliberately reje
 
 ## P0-0 — qualification candidate (2026-12-12)
 35 preview definitions, including all 13 §21.2 P0-0 candidate view IDs. IAM native transport candidate in src/api/nativeIam.ts is **not imported by the running UI**; no new network operations enabled. It requires HTTPS and /app/ prefix, uses fixed operation paths and same-origin cookies, fresh CSRF per mutation, validates response shapes, serializes mutations per instance, does not automatically retry unknown outcomes. A session coordinator and real browser qualification are still required before activation; no role granted from preview. Run npm test for model/transport fixture tests. No real authentication evidence claimed.
+
+## P0-0 R2/R3A — explicit local HTTPS qualification
+The default build and Vite dev server retain the old non-live shell. The **qualification-only** build and exact initial hash `#iam-qualification` mount a separate login / tenant list / tenant switch / logout interface only on loopback HTTPS. No production or native feature flags are enabled by the repository.
+```bash
+VITE_RM_NATIVE_QUALIFICATION=true mvn clean package -Pfrontend
+```
+Run the packaged JAR with existing `dev,frontend-smoke` profiles, bind loopback, provide a trusted local TLS keystore and configure canonical `RM_URL_SCHEME=https`, `RM_HOSTNAME=localhost`, `RM_URL_PORT=8443`, `SERVER_PORT=8443`, the existing native qualification property and disposable IAM/KMS keys. Example launch shape (operator-supplied TLS/keys remain required):
+```bash
+java -jar target/rm-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=dev,frontend-smoke --server.address=127.0.0.1 \
+  --server.ssl.enabled=true --rm.security.native.qualification-enabled=true
+```
+Open the configured HTTPS origin with `/app/#iam-qualification`. Do not bypass certificate validation. Use disposable verified accounts with at least two active tenant memberships. Provide credentials only via local secret environment, never commit them. No fixture provisioning or TLS setup is automated by this package. Native UI E2E is opt-in: set `RM_RUN_NATIVE_IAM=true`, `RM_SMOKE_BASE_URL` to the configured local HTTPS origin, and `RM_TEST_IAM_EMAIL` / `RM_TEST_IAM_PASSWORD` in the test process environment; run `npm run smoke -- native-iam-qualification.spec.mjs --workers=1` from frontend. No trace/video/screenshots for this test. Existing non-live smoke suite is separate.
+Session context is memory-only, revalidated against the real tenant list before and after selection. Reload clears the client selection. Logout immediately clears context; failed/unknown logout is not a success. Epoch invalidation prevents obsolete read/command responses from restoring a context; read requests are abortable, mutations are serialized per instance and never auto-retried. Cross-tab/browser reload mutation coordination, tenant data cache integration, tenant creation UI, registration/recovery and privileged operations remain OPEN. No claim of actual HTTPS/JAR/browser acceptance.

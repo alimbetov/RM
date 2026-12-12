@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import registry from './design-preview.json';
 import { healthIsUp, healthPath, visiblePages, parsePreviewRoute } from './model';
 import { PreviewPage, implementedPages } from './pages/PreviewPage';
+import { QualificationApp } from './session/QualificationApp';
+import { qualificationEnabled } from './session/coordinator';
 import './style.css';
 
 type Health = 'checking' | 'up' | 'down';
@@ -69,4 +71,5 @@ function App() {
 }
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element missing');
-createRoot(root).render(<StrictMode><App /></StrictMode>);
+const qualify=qualificationEnabled(new URL(window.location.href),import.meta.env.VITE_RM_NATIVE_QUALIFICATION,import.meta.env.DEV);
+createRoot(root).render(<StrictMode>{qualify?<QualificationApp/>:<App/>}</StrictMode>);

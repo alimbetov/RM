@@ -18,3 +18,6 @@ Parent c43c69856d52f6c1573dad167f8bcc379422ac2b. 27 page definitions projected f
 
 ## §21 P0-0 candidate implementation
 Parent e5dfb41235667ac3dc1c85034e1a7f40b686add5. P0-0 13/13 candidate IDs previewed; 8 added, total 35/223. Typed Native IAM candidate: csrf, login/logout, own tenants, select, create; not mounted. UI-GAP-01 remains OPEN. No new Java/HTTP routes or permissions; no G1/G2 promotion. Source reconciled against native auth/access OpenAPI, controller and frozen inventory. Tests authored, actual execution pending. See [P0-0 implementation report](../../../reviews/RM-FE-P0-0-SESSION-CONTEXT-R1.md).
+
+## P0-0 R2/R3A — separate qualification-only UI
+Parent 263629de0c4f45aa0f12a85a7540e124bc04b252. Session coordinator and isolated IAM-P01/P05 real transport UI candidate. Normal preview unchanged; explicit build flag + local packaged HTTPS + exact hash required. No native/production server flag enabled, no new HTTP mapping, no permission or CORS changes. 7 existing transport + 8 new coordinator local fixture tests PASS and strict TypeScript core PASS on source-matching blobs (see report). Real HTTPS Playwright authored, not run. IAM-P01/P05 INTEGRATED_NOT_QUALIFIED only for explicit local qualification; all 35 main-shell views still PREVIEW_NONLIVE. G1/G2, FAS and production HOLD. [R2/R3A report](../../../reviews/RM-FE-P0-0-SESSION-CONTEXT-R2.md).
