@@ -207,7 +207,7 @@ export function createSessionCoordinator(api:SessionApi) {
     return Object.freeze({kind:'inventory',permissions:Object.freeze([...a.permissions]),list:freezePage(list),availableOnly,detail:detail&&Object.freeze({...detail}),receipts:receipts&&freezePage(receipts),receipt:receipt&&Object.freeze({...receipt}),warehouses:warehouses&&freezePage(warehouses),products:products&&freezePage(products),eligibleLocations:Object.freeze(eligibleLocations),confirmed});
   }
   const manualPermissions=['SALES_ORDER_CREATE','CRM_READ','CRM_PII_READ','CATALOG_READ','STOREFRONT_OFFER_MANAGE'] as const;
-  const warehousePermissions=['INVENTORY_STOCK_READ','ORGANIZATION_LOCATION_READ','TENANT_RBAC_MANAGE'] as const;
+  const warehousePermissions=['INVENTORY_STOCK_READ','ORGANIZATION_LOCATION_READ','SALES_ORDER_READ'] as const;
   async function allReservations(t:string,k:number,id:string):Promise<Reservation[]|null>{
     const rows:Reservation[]=[];let expectedTotal:number|null=null;
     for(let p=0;p<100;p++){
@@ -224,13 +224,23 @@ export function createSessionCoordinator(api:SessionApi) {
   }
   async function salesWarehouses(t:string,k:number,a:EffectiveAccess,page:number):Promise<SalesWarehouse|null>{
     if(!warehousePermissions.every(p=>a.permissions.includes(p)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
-    const actor=await api.myUserId();if(k!==epoch)return null;
     const rows=await api.warehouses(t,page);if(k!==epoch)return null;
     const eligible=new Set<string>(),candidates=new Set(rows.items.filter(x=>x.status==='ACTIVE').map(x=>x.id));
-    for(let p=0;p<100;p++){
-      const scopes=await api.memberScopes(t,actor,p);if(k!==epoch)return null;
-      for(const s of scopes.items)if(s.userId===actor&&s.state==='ACTIVE'&&s.warehouseStatus==='ACTIVE'&&candidates.has(s.warehouseId))eligible.add(s.warehouseId);
-      if(p+1>=scopes.totalPages||eligible.size===candidates.size)break;
+    if(a.permissions.includes('TENANT_RBAC_MANAGE')){
+      const actor=await api.myUserId();if(k!==epoch)return null;
+      for(let p=0;p<100;p++){
+        const scopes=await api.memberScopes(t,actor,p);if(k!==epoch)return null;
+        for(const s of scopes.items)if(s.userId===actor&&s.state==='ACTIVE'&&s.warehouseStatus==='ACTIVE'&&candidates.has(s.warehouseId))eligible.add(s.warehouseId);
+        if(p+1>=scopes.totalPages||eligible.size===candidates.size)break;
+      }
+    }else{
+      // Ordinary workers have no IAM management read. The existing operational
+      // queue enforces both domain permissions and current warehouse assignment,
+      // including empty queues. Only a successful live read admits the location.
+      for(const warehouse of candidates){
+        try{await api.pickingQueue(t,warehouse,0);if(k!==epoch)return null;eligible.add(warehouse);}
+        catch(error){if(k!==epoch)return null;if((error as {kind?:string})?.kind!=='denied')throw error;}
+      }
     }
     return Object.freeze({rows:freezePage(rows),eligible:Object.freeze([...eligible])});
   }
