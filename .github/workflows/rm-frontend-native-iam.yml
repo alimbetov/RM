@@ -1,0 +1,58 @@
+name: RM Frontend Native IAM Candidate Qualification
+on:
+  push:
+    branches: [base_dev]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/rm-frontend-native-iam.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact SHA and fixture regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p target/rm-fe-iam
+          git rev-parse HEAD > target/rm-fe-iam/sha.txt
+          git ls-tree -r HEAD -- frontend .github/workflows/rm-frontend-native-iam.yml > target/rm-fe-iam/source.txt
+          node --version > target/rm-fe-iam/node.txt
+          (cd frontend && npm test) | tee target/rm-fe-iam/fixtures.tap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rm-fe-iam-fixtures-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-fe-iam/
+  react-build-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Build candidate and capture resolved lock
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ ! -f package-lock.json ]; then npm install --package-lock-only --ignore-scripts; fi
+          npm ci
+          VITE_RM_NATIVE_QUALIFICATION=true npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rm-fe-iam-build-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            frontend/package-lock.json
+            frontend/dist/

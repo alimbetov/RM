@@ -35,3 +35,23 @@ test('identity wrong success status and 429 are not accepted',async()=>{
   let f=fixture([csrf(),new Response(null,{status:204})]);await assert.rejects(f.client.register('demo@example.test'),{kind:'unknown-outcome'});
   f=fixture([csrf(),new Response(null,{status:429})]);await assert.rejects(f.client.requestPasswordReset('demo@example.test'),{kind:'rate-limit'});
 });
+
+const invitationFixture={invitationId:'00000000-0000-4000-8000-000000000003',tenantId:id,userId:org,generation:2,status:'PENDING',rowVersion:3,createdAt:'2026-12-12T00:00:00Z',decidedAt:null,expiresAt:'2026-12-13T00:00:00Z'};
+test('versioned invitation issue and acceptance preserve prefix, identity and version',async()=>{
+  const {client,calls}=fixture([json([invitationFixture]),csrf(),json(invitationFixture),csrf(),json({userId:org,membershipRole:'MEMBER',status:'ACTIVE'})]);
+  const [i]=await client.invitations();await client.inviteMember(id,org);await client.acceptInvitation(i);
+  assert.equal(calls[0].path,'/rm/api/v1/iam/me/invitations/versioned');
+  assert.equal(calls[2].path,'/rm/api/v1/tenants/'+id+'/iam/invitations/versioned');
+  assert.equal(calls[4].path,'/rm/api/v1/tenants/'+id+'/iam/invitations/'+i.invitationId+'/accept');
+  assert.deepEqual(JSON.parse(calls[4].init.body),{generation:2,expectedVersion:3});
+});
+test('invitation foreign response and invalid UUID fail closed',async()=>{
+  const {client,calls}=fixture([csrf(),json({...invitationFixture,tenantId:org})]);
+  await assert.rejects(client.inviteMember('../bad',org),{kind:'invalid'});assert.equal(calls.length,0);
+  await assert.rejects(client.inviteMember(id,org),{kind:'unknown-outcome'});assert.equal(calls.length,2);
+});
+test('member page validates version and strips unrelated response fields',async()=>{
+  const row={userId:org,membershipRole:'MEMBER',status:'ACTIVE',joinedAt:'2026-12-12T00:00:00Z',rowVersion:0};
+  const {client,calls}=fixture([json({items:[{...row,avatar:{ignored:true}}],page:0,size:20,totalElements:1,totalPages:1})]);
+  assert.deepEqual((await client.members(id,0)).items,[row]);assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/iam/members/search?page=0&size=20');
+});

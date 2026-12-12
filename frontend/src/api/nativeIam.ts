@@ -5,6 +5,10 @@
  */
 export type Tenant = {tenantId:string;organizationId:string;displayName:string;membershipRole:string;rbacEnforced:boolean};
 export type TenantDraft = {tenantId:string;legalName:string;displayName:string;countryCode:string;additional:boolean};
+export type Invitation = {invitationId:string;tenantId:string;userId:string;generation:number;status:string;rowVersion:number;createdAt:string;decidedAt:string|null;expiresAt:string};
+export type Member = {userId:string;membershipRole:string;status:string};
+export type MemberRow = Member & {joinedAt:string;rowVersion:number};
+export type MemberPage = {items:MemberRow[];page:number;size:number;totalElements:number;totalPages:number};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -18,6 +22,16 @@ function isObject(x:unknown):x is Record<string,unknown>{return typeof x==='obje
 function isUuid(x:unknown):x is string{return typeof x==='string'&&uuid.test(x)}
 function isTenant(x:unknown):x is Tenant{return isObject(x)&&isUuid(x.tenantId)&&isUuid(x.organizationId)&&typeof x.displayName==='string'&&typeof x.membershipRole==='string'&&typeof x.rbacEnforced==='boolean'}
 function isOnboarded(x:unknown):x is OnboardedTenant{return isObject(x)&&isUuid(x.tenantId)&&isUuid(x.organizationId)&&isUuid(x.ownerUserId)}
+function integer(x:unknown,min=0):x is number{return typeof x==='number'&&Number.isSafeInteger(x)&&x>=min}
+function dateTime(x:unknown):x is string{return typeof x==='string'&&Number.isFinite(Date.parse(x))}
+function member(x:unknown):Member|null{
+  if(!isObject(x)||!isUuid(x.userId)||typeof x.membershipRole!=='string'||typeof x.status!=='string')return null;
+  return {userId:x.userId,membershipRole:x.membershipRole,status:x.status};
+}
+function invitation(x:unknown):Invitation|null{
+  if(!isObject(x)||!isUuid(x.invitationId)||!isUuid(x.tenantId)||!isUuid(x.userId)||!integer(x.generation,1)||!integer(x.rowVersion)||x.status!=='PENDING'||!dateTime(x.createdAt)||!dateTime(x.expiresAt)||!(x.decidedAt===null||dateTime(x.decidedAt)))return null;
+  return {invitationId:x.invitationId,tenantId:x.tenantId,userId:x.userId,generation:x.generation,status:x.status,rowVersion:x.rowVersion,createdAt:x.createdAt,decidedAt:x.decidedAt,expiresAt:x.expiresAt};
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -32,7 +46,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(csrf)headers['X-RM-CSRF']=csrf;
     if(body!==undefined)headers['Content-Type']='application/json';
     let r:Response;
-    try {r=await transport(base+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
+    try {r=await transport((path.startsWith('tenants/')?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
     catch {throw new IamFailure(method==='POST'?'unknown-outcome':'unavailable');}
     if(r.status!==expected)throw new IamFailure(r.ok?(method==='POST'?'unknown-outcome':'invalid-response'):statusKind(r.status,method==='POST'),r.status);
     return r;
@@ -58,7 +72,48 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     const payload={challengeId:value.challengeId,proof:value.proof,password:value.password};
     await exclusive(()=>post(path,204,payload,signal));
   }
+  function tenantPath(tenantId:string):string{
+    if(!isUuid(tenantId))throw new IamFailure('invalid');
+    return 'tenants/'+tenantId+'/iam/';
+  }
   return {
+    async invitations(signal?:AbortSignal):Promise<Invitation[]>{
+      const v=await json(await request('me/invitations/versioned','GET',200,undefined,undefined,signal));
+      if(!Array.isArray(v))throw new IamFailure('invalid-response');
+      const list=v.map(invitation);
+      if(list.some(i=>i===null)||new Set(list.map(i=>i?.invitationId)).size!==list.length)throw new IamFailure('invalid-response');
+      return list as Invitation[];
+    },
+    async inviteMember(tenantId:string,userId:string,signal?:AbortSignal):Promise<Invitation>{
+      if(!isUuid(userId))throw new IamFailure('invalid');
+      const path=tenantPath(tenantId)+'invitations/versioned';
+      return exclusive(async()=>{
+        const i=invitation(await json(await post(path,200,{userId},signal),true));
+        if(!i||i.tenantId!==tenantId||i.userId!==userId)throw new IamFailure('unknown-outcome');
+        return i;
+      });
+    },
+    async acceptInvitation(i:Invitation,signal?:AbortSignal):Promise<Member>{
+      if(!invitation(i))throw new IamFailure('invalid');
+      const path=tenantPath(i.tenantId)+'invitations/'+i.invitationId+'/accept';
+      return exclusive(async()=>{
+        const m=member(await json(await post(path,200,{generation:i.generation,expectedVersion:i.rowVersion},signal),true));
+        if(!m||m.userId!==i.userId||m.status!=='ACTIVE')throw new IamFailure('unknown-outcome');
+        return m;
+      });
+    },
+    async members(tenantId:string,page:number,signal?:AbortSignal):Promise<MemberPage>{
+      if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
+      const v=await json(await request(tenantPath(tenantId)+'members/search?page='+page+'&size=20','GET',200,undefined,undefined,signal));
+      if(!isObject(v)||!Array.isArray(v.items)||v.page!==page||v.size!==20||!integer(v.totalElements)||!integer(v.totalPages)||v.items.length>20)throw new IamFailure('invalid-response');
+      const items=v.items.map((x:unknown)=>{
+        const m=member(x);
+        if(!m||!isObject(x)||!dateTime(x.joinedAt)||!integer(x.rowVersion))throw new IamFailure('invalid-response');
+        return {...m,joinedAt:x.joinedAt,rowVersion:x.rowVersion};
+      });
+      if(new Set(items.map(m=>m.userId)).size!==items.length)throw new IamFailure('invalid-response');
+      return {items,page,size:20,totalElements:v.totalElements,totalPages:v.totalPages};
+    },
     register:(email:string,signal?:AbortSignal)=>emailCommand('auth/registrations',email,signal),
     verifyRegistration:(value:IdentityProof,signal?:AbortSignal)=>proofCommand('auth/registrations/verify',value,signal),
     requestPasswordReset:(email:string,signal?:AbortSignal)=>emailCommand('auth/password-reset-requests',email,signal),

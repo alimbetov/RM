@@ -1,9 +1,15 @@
-import type { Tenant, TenantDraft, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
-export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null}>;
+export type AdminResult = 'invitation-issued'|'invitation-accepted';
+type Administration = Readonly<{inbox:readonly Readonly<Invitation>[]|null;members:Readonly<Omit<MemberPage,'items'>&{items:readonly Readonly<MemberPage['items'][number]>[]}>|null;result:AdminResult|null}>;
+const emptyAdmin:Administration=Object.freeze({inbox:null,members:null,result:null});
+function adminSnapshot(inbox:Invitation[]|null=null,members:MemberPage|null=null,result:AdminResult|null=null):Administration{
+  return Object.freeze({inbox:inbox&&Object.freeze(inbox.map(i=>Object.freeze({...i}))),members:members&&Object.freeze({...members,items:Object.freeze(members.items.map(m=>Object.freeze({...m})))}),result});
+}
+export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
 function failureOf(e:unknown):IamFailureKind {
   if(e instanceof Error && e.name==='IamFailure' && 'kind' in e && typeof e.kind==='string' && failures.has(e.kind))return e.kind as IamFailureKind;
@@ -16,9 +22,9 @@ export function createSessionCoordinator(api:SessionApi) {
   let epoch=0, pending=false, read:AbortController|null=null;
   let creation:{tenantId:string;displayName:string;organizationId?:string}|null=null;
   const listeners=new Set<()=>void>();
-  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null});
-  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null) {
-    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult});
+  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null,admin:emptyAdmin});
+  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null,admin:Administration=emptyAdmin) {
+    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult,admin});
     listeners.forEach(listener=>listener());
   }
   function clear(phase:SessionPhase){epoch++;read?.abort();read=null;publish(phase);return epoch;}
@@ -96,6 +102,54 @@ export function createSessionCoordinator(api:SessionApi) {
         // Even a successful POST does not grant context or skip the membership read.
         try{const list=await api.tenants();if(token===epoch)publishList(list);}
         catch(e){if(token===epoch)publish('error',[],null,failureOf(e));}
+      });
+    },
+    async loadInvitations(){
+      if(pending||creation||!['ready','selected'].includes(state.phase))return;
+      await mutate(async token=>{
+        const inbox=await api.invitations();if(token!==epoch)return;
+        const list=await api.tenants();if(token===epoch)publish('ready',list,null,null,null,adminSnapshot(inbox));
+      });
+    },
+    async acceptInvitation(invitationId:string){
+      if(pending||creation||!['ready','selected'].includes(state.phase))return;
+      const expected=state.admin.inbox?.find(i=>i.invitationId===invitationId);
+      if(!expected)return;
+      await mutate(async token=>{
+        const inbox=await api.invitations();if(token!==epoch)return;
+        const current=inbox.find(i=>i.invitationId===expected.invitationId&&i.tenantId===expected.tenantId&&i.userId===expected.userId&&i.generation===expected.generation&&i.rowVersion===expected.rowVersion);
+        if(!current){publish('error',[],null,'conflict');return;}
+        await api.acceptInvitation(current);if(token!==epoch)return;
+        const list=await api.tenants();if(token!==epoch)return;
+        if(!list.some(t=>t.tenantId===current.tenantId)){publish('error',[],null,'unknown-outcome');return;}
+        publish('ready',list,null,null,null,adminSnapshot(null,null,'invitation-accepted'));
+      });
+    },
+    async loadMembers(page=0){
+      const expected=state.selected;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      await mutate(async token=>{
+        const before=await api.tenants();if(token!==epoch)return;
+        if(!before.some(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId)){publish('error',[],null,'denied');return;}
+        const members=await api.members(expected.tenantId,page);if(token!==epoch)return;
+        const after=await api.tenants();if(token!==epoch)return;
+        const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId);
+        if(!current){publish('error',[],null,'denied');return;}
+        publish('selected',after,current,null,null,adminSnapshot(null,members));
+      });
+    },
+    async inviteMember(userId:string){
+      const expected=state.selected;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      await mutate(async token=>{
+        const before=await api.tenants();if(token!==epoch)return;
+        if(!before.some(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId)){publish('error',[],null,'denied');return;}
+        await api.inviteMember(expected.tenantId,userId);if(token!==epoch)return;
+        const members=await api.members(expected.tenantId,0);if(token!==epoch)return;
+        const after=await api.tenants();if(token!==epoch)return;
+        const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId);
+        if(!current){publish('error',[],null,'denied');return;}
+        publish('selected',after,current,null,null,adminSnapshot(null,members,'invitation-issued'));
       });
     },
     async select(tenantId:string){

@@ -64,6 +64,14 @@ export function QualificationApp() {
     form.reset();
     void session.identity(action,value);
   }
+  function inviteMember(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(!enabled||session.getSnapshot().busy)return;
+    const form=event.currentTarget;
+    const userId=String(new FormData(form).get('userId')??'').trim();
+    form.reset();
+    void session.inviteMember(userId);
+  }
   const known=state.phase==='ready'||state.phase==='selected';
   if(!enabled)return <main><h1>Контекст очищен</h1><p>Для перехода в другой режим перезагрузите страницу. Если выход не был выполнен, серверная сессия может сохраняться.</p></main>;
   return <main className="iam-qualification" data-testid="iam-qualification">
@@ -103,6 +111,31 @@ export function QualificationApp() {
       <div className="iam-tenants">{state.tenants.map(t=><button key={t.tenantId} type="button" data-testid="tenant-choice" disabled={state.busy||state.creationPending} aria-pressed={state.selected?.tenantId===t.tenantId} onClick={()=>void session.select(t.tenantId)}><strong>{t.displayName}</strong><small>{t.membershipRole}</small></button>)}</div>
       {state.selected&&<div className="rm-panel" data-testid="selected-tenant"><h3>Выбранное предприятие</h3><strong>{state.selected.displayName}</strong><p>Контекст подтверждён последним ответом сервера. Не является разрешением для последующих запросов.</p></div>}
     </section>}
+    {known&&!state.creationPending&&<section className="rm-panel" data-view-id="IAM-P11" aria-label="Входящие приглашения">
+      <h2>Входящие приглашения</h2>
+      <button disabled={state.busy} onClick={()=>void session.loadInvitations()}>Загрузить приглашения</button>
+      {state.admin.result==='invitation-accepted'&&<p role="status">Приглашение принято; членство подтверждено списком предприятий. Выберите предприятие отдельно.</p>}
+      {state.admin.inbox&&state.admin.inbox.length===0&&<p>Нет ожидающих приглашений.</p>}
+      {state.admin.inbox?.map(i=><div className="rm-panel" key={i.invitationId}><p>Предприятие: {i.tenantId}</p><p>Действует до: {i.expiresAt}</p><button disabled={state.busy} onClick={()=>void session.acceptInvitation(i.invitationId)}>Принять приглашение</button></div>)}
+    </section>}
+    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Администрирование предприятия">
+      <h2>Сотрудники: {state.selected.displayName}</h2>
+      <p>Доступ к операциям проверяет сервер. UUID сотрудника предоставляется из доверенного квалификационного источника; глобальный поиск не подключён.</p>
+      <form data-view-id="ORG-P08" aria-label="Приглашение сотрудника" onSubmit={inviteMember}>
+        <label className="rm-field">UUID сотрудника<input name="userId" required maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" disabled={state.busy}/></label>
+        <button type="submit" disabled={state.busy}>Создать приглашение</button>
+      </form>
+      {state.admin.result==='invitation-issued'&&<p role="status">Сервер подтвердил создание приглашения.</p>}
+      <section data-view-id="ORG-P06" aria-label="Реестр сотрудников">
+        <button disabled={state.busy} onClick={()=>void session.loadMembers(0)}>Обновить реестр сотрудников</button>
+        {state.admin.members&&<><p>Всего: {state.admin.members.totalElements}</p>
+          {state.admin.members.items.length===0&&<p>Нет сотрудников на этой странице.</p>}
+          <ul>{state.admin.members.items.map(m=><li key={m.userId}><strong>{m.userId}</strong> · {m.membershipRole} · {m.status}</li>)}</ul>
+          <button disabled={state.busy||state.admin.members.page===0} onClick={()=>void session.loadMembers((state.admin.members?.page??0)-1)}>Предыдущая</button>
+          <button disabled={state.busy||state.admin.members.page+1>=state.admin.members.totalPages} onClick={()=>void session.loadMembers((state.admin.members?.page??0)+1)}>Следующая</button>
+        </>}
+      </section>
+    </section>}
     {state.creationPending&&<section className="rm-panel" role="alert" data-testid="enterprise-pending"><h2>Результат создания требует проверки</h2><p>Проверьте сессию и список предприятий. Отсутствие предприятия в списке не доказывает отмену операции. Повторное создание и выбор заблокированы в текущем контуре; не создавайте новый запрос после выхода или перезагрузки, пока результат не выяснен.</p></section>}
     {known&&!state.creationPending&&<form className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
       <h2>{state.tenants.length?'Создать дополнительное предприятие':'Создать первое предприятие'}</h2>
@@ -112,6 +145,6 @@ export function QualificationApp() {
       <label className="rm-field">Код страны (ISO alpha-2)<input name="countryCode" defaultValue="KZ" required pattern="[A-Za-z]{2}" maxLength={2} disabled={state.busy}/></label>
       <button type="submit" disabled={state.busy}>Создать предприятие</button>
     </form>}
-    <footer>IAM-P01–P06 · R4 candidate · RU · production HOLD</footer>
+    <footer>IAM / ORG · R5A candidate · RU · production HOLD</footer>
   </main>;
 }

@@ -108,3 +108,22 @@ test('identity unknown outcome and invalidation never publish success or retry',
   await other.refresh();const run=other.identity('register','demo@example.test');await Promise.resolve();other.invalidate();d.resolve();await run;
   assert.equal(other.getSnapshot().phase,'idle');assert.equal(other.getSnapshot().identityResult,null);
 });
+
+const inv={invitationId:'i',tenantId:'b',userId:'user',generation:1,status:'PENDING',rowVersion:0,createdAt:'2026-12-12T00:00:00Z',decidedAt:null,expiresAt:'2026-12-13T00:00:00Z'};
+test('versioned inbox rejects changed generation before POST',async()=>{
+  let list=[inv],calls=0;const c=createSessionCoordinator(api({invitations:async()=>list,acceptInvitation:async()=>{calls++}}));
+  await c.refresh();await c.loadInvitations();list=[{...inv,generation:2}];await c.acceptInvitation('i');
+  assert.equal(calls,0);assert.equal(c.getSnapshot().failure,'conflict');assert.equal(c.getSnapshot().admin.inbox,null);
+});
+test('accept requires membership read and never selects implicitly',async()=>{
+  let list=[a],calls=0;const c=createSessionCoordinator(api({tenants:async()=>list,invitations:async()=>[inv],acceptInvitation:async()=>{calls++;list=[a,b]}}));
+  await c.refresh();await c.loadInvitations();await c.acceptInvitation('i');assert.equal(calls,1);
+  assert.equal(c.getSnapshot().admin.result,'invitation-accepted');assert.equal(c.getSnapshot().selected,null);assert.equal(c.getSnapshot().tenants.length,2);
+});
+test('member read and invite require selected context; invalidation suppresses stale page',async()=>{
+  const d=deferred();let calls=0;const c=createSessionCoordinator(api({members:async()=>{calls++;return d.promise}}));
+  await c.refresh();await c.loadMembers();assert.equal(calls,0);await c.select('a');
+  const work=c.loadMembers();await Promise.resolve();await Promise.resolve();assert.equal(calls,1);
+  c.invalidate();d.resolve({items:[],page:0,size:20,totalElements:0,totalPages:0});await work;
+  assert.equal(c.getSnapshot().admin.members,null);assert.equal(c.getSnapshot().selected,null);
+});
