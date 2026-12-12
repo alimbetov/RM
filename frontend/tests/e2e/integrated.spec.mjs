@@ -27,3 +27,22 @@ test('smoke admission does not open business API or unsafe frontend methods', as
   expect([401,403]).toContain((await request.post('app/index.html',{data:{}})).status());
   expect([401,403]).toContain((await request.get('app/unadmitted')).status());
 });
+
+test('CRM preview filtering, task board and hash reload stay non-live',async ({page})=>{
+  const api=[]; page.on('request',r=>{if(new URL(r.url()).pathname.includes('/api/'))api.push([r.method(),new URL(r.url()).pathname])});
+  await page.goto('app/#WP-03/CRM-P01');
+  const crm=page.getByTestId('preview-CRM-P01');
+  await expect(crm).toBeVisible();
+  await expect(crm.getByText('3 записей · demo')).toBeVisible();
+  await crm.getByLabel('Статус',{exact:true}).selectOption('ARCHIVED');
+  await expect(crm.getByText('Демо Архив')).toBeVisible();
+  await expect(crm.getByText('1 записей · demo')).toBeVisible();
+  await page.reload();
+  await expect(crm).toBeVisible();
+  await page.goto('app/#WP-03/TSK-P02');
+  await expect(page.getByTestId('preview-TSK-P02')).toBeVisible();
+  await expect(page.getByText('Демо: проверить договор',{exact:true})).toBeVisible();
+  await page.goto('app/#WP-13/CRM-P01');
+  await expect(page.getByTestId('preview-CRM-P01')).toHaveCount(0);
+  expect(api.every(([method,path])=>method==='GET'&&path.endsWith('/api/v1/health'))).toBe(true);
+});

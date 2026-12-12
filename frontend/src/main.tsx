@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import registry from './design-preview.json';
-import { healthIsUp, healthPath, visiblePages } from './model';
+import { healthIsUp, healthPath, visiblePages, parsePreviewRoute } from './model';
+import { PreviewPage, implementedPages } from './pages/PreviewPage';
 import './style.css';
 
 type Health = 'checking' | 'up' | 'down';
@@ -13,6 +14,20 @@ function App() {
   const [retry, setRetry] = useState(0);
   const pages = visiblePages(registry.pages, workspace, query);
   const current = pages.find(p => p.id === selected);
+  const allowed = new Set(registry.pages.filter(p => p.workplaces.includes(workspace)).map(p => p.id));
+  function navigate(w: string, id: string | null) {
+    const target = '#'+w+(id?'/'+id:'');
+    if(window.location.hash!==target) window.location.hash=target;
+    else {setWorkspace(w);setSelected(id);setQuery('');}
+  }
+  useEffect(()=>{
+    const sync=()=>{
+      const route=parsePreviewRoute(window.location.hash,registry.pages,registry.workspaces.map(w=>w.id));
+      setWorkspace(route.workspace);setSelected(route.page);setQuery('');
+    };
+    sync();window.addEventListener('hashchange',sync);
+    return ()=>window.removeEventListener('hashchange',sync);
+  },[]);
   useEffect(() => {
     const controller = new AbortController();
     setHealth('checking');
@@ -37,16 +52,16 @@ function App() {
       }</span><button onClick={() => setRetry(n => n + 1)}>Обновить</button></div>
     </header>
     <aside className="sidebar"><p className="eyebrow">РАБОЧИЕ МЕСТА · PREVIEW</p><nav aria-label="Рабочие места">
-      {registry.workspaces.map(w => <button key={w.id} aria-pressed={workspace === w.id} onClick={() => { setWorkspace(w.id); setSelected(null); setQuery(''); }}>{w.id} · {w.label}</button>)}
+      {registry.workspaces.map(w => <button key={w.id} aria-pressed={workspace === w.id} onClick={() => navigate(w.id,null)}>{w.id} · {w.label}</button>)}
     </nav></aside>
-    <main><div className="notice" role="note"><strong>Smoke / Design Preview</strong> — это каталог проектов интерфейсов, не назначение ролей и не доступ к данным. Все бизнес-команды отключены.</div>
+    <main><div className="notice" role="note"><strong>Smoke / Design Preview</strong> — демонстрационные страницы и каталог проектов, не назначение ролей и не доступ к данным. Все бизнес-команды отключены.</div>
       <div className="heading"><div><p className="eyebrow">RM / {workspace}</p><h1>{registry.workspaces.find(w => w.id === workspace)?.label}</h1><p>Экраны из канонического дизайн-реестра.</p></div><div className="metric"><strong>{pages.length}</strong><small>кандидатов в этом представлении</small></div></div>
       <label className="search">Поиск экранов<input value={query} onChange={e => {setQuery(e.target.value); setSelected(null);}} placeholder="Название, ID или модуль" /></label>
       <div className="content">
         <section aria-label="Экраны" className="page-list">{pages.length === 0 && <p>Нет совпадений.</p>}
-          {pages.map(p => <button className="page" key={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)}><small>{p.module} · {p.id}</small><strong>{p.title}</strong><span>DESIGN HOLD</span></button>)}
+          {pages.map(p => <button className="page" key={p.id} aria-pressed={selected === p.id} onClick={() => navigate(workspace,p.id)}><small>{p.module} · {p.id}</small><strong>{p.title}</strong><span>{implementedPages.has(p.id)?'REACT PREVIEW':'DESIGN HOLD'}</span></button>)}
         </section>
-        <section className="detail" aria-label="Проект экрана">{current ? <><small>{current.id}</small><h2>{current.title}</h2><p>Модуль {current.module}. Живая интеграция требует отдельной квалификации.</p><button disabled>Бизнес-действие заблокировано</button></> : <><h2>Выберите экран</h2><p>Здесь отображается только проектная карточка. Персональные и tenant-данные не загружаются.</p></>}</section>
+        <section className="detail" aria-label="Проект экрана">{current ? <><small>{current.id}</small><h2>{current.title}</h2><p>Модуль {current.module}. Живая интеграция требует отдельной квалификации.</p><PreviewPage key={current.id} pageId={current.id} allowed={allowed} onNavigate={id=>navigate(workspace,id)}/><button disabled>Бизнес-действие заблокировано</button></> : <><h2>Выберите экран</h2><p>Откройте страницу для просмотра React preview или проектной карточки. Персональные и tenant-данные не загружаются.</p></>}</section>
       </div>
     </main>
     <footer>RM · 223 дизайн-кандидата · 13 рабочих мест · NON-LIVE FOUNDATION</footer>

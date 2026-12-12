@@ -1,0 +1,2295 @@
+{
+  "sourceBlob": "b4cbca8c01695c9dff31360480a326f6520402ea",
+  "pages": [
+    {
+      "id": "IAM-P01",
+      "kind": "form",
+      "layout": "Логотип, поля входа, восстановление, статус сессии",
+      "guard": "Не раскрывать существование аккаунта; CSRF bootstrap перед входом, logout очищает сессию и кэш.",
+      "links": [
+        "IAM-P05",
+        "IAM-P04",
+        "IAM-P02"
+      ],
+      "operations": [
+        "rmCsrfBootstrap",
+        "rmNativeLogin",
+        "rmNativeLogout"
+      ],
+      "groups": [
+        {
+          "operation": "rmNativeLogin",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.email",
+              "label": "Email",
+              "control": "email",
+              "required": true,
+              "options": [],
+              "format": "email",
+              "maxLength": 320,
+              "selector": null
+            },
+            {
+              "path": "$.password",
+              "label": "Пароль",
+              "control": "secret",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 256,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IAM-P02",
+      "kind": "form",
+      "layout": "Регистрация, согласия только по утвержденному scope, результат отправки",
+      "guard": "202 не доказывает создание аккаунта или доставку.",
+      "links": [
+        "IAM-P03"
+      ],
+      "operations": [
+        "rmRequestRegistration"
+      ],
+      "groups": [
+        {
+          "operation": "rmRequestRegistration",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.email",
+              "label": "Email",
+              "control": "email",
+              "required": true,
+              "options": [],
+              "format": "email",
+              "maxLength": 320,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IAM-P03",
+      "kind": "form",
+      "layout": "Ввод доказательства, состояние подтверждения, истечение",
+      "guard": "Не сохранять код в URL/логах; повторное подтверждение проверяется сервером.",
+      "links": [
+        "IAM-P01",
+        "IAM-P06"
+      ],
+      "operations": [
+        "rmIamEmailVerification",
+        "rmVerifyRegistration"
+      ],
+      "groups": [
+        {
+          "operation": "rmVerifyRegistration",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.challengeId",
+              "label": "Контекст подтверждения",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.proof",
+              "label": "Код",
+              "control": "secret",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 256,
+              "selector": null
+            },
+            {
+              "path": "$.password",
+              "label": "Пароль",
+              "control": "secret",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 256,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IAM-P04",
+      "kind": "wizard",
+      "layout": "Запрос восстановления, ввод доказательства, новый пароль",
+      "guard": "Не различать неизвестный email; не повторять mutation вслепую.",
+      "links": [
+        "IAM-P01"
+      ],
+      "operations": [
+        "rmConfirmPasswordReset",
+        "rmRequestPasswordReset"
+      ],
+      "groups": [
+        {
+          "operation": "rmRequestPasswordReset",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.email",
+              "label": "Email",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": "email",
+              "maxLength": 320,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "rmConfirmPasswordReset",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.challengeId",
+              "label": "Контекст",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.proof",
+              "label": "Код",
+              "control": "secret",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 256,
+              "selector": null
+            },
+            {
+              "path": "$.password",
+              "label": "Новый пароль",
+              "control": "secret",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 256,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IAM-P05",
+      "kind": "route",
+      "layout": "Список доступных предприятий, выбор, пустое состояние",
+      "guard": "Переключение tenant очищает tenant query cache; не выбирать чужой tenant.",
+      "links": [
+        "RAD-P01",
+        "IAM-P06"
+      ],
+      "operations": [
+        "rmIamOwnTenants",
+        "rmIamSelectTenant"
+      ],
+      "groups": [
+        {
+          "operation": "rmIamOwnTenants",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[].displayName",
+              "label": "Предприятие",
+              "control": "card",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].membershipRole",
+              "label": "Членство",
+              "control": "badge",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].tenantId",
+              "label": "Идентификатор",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P01",
+      "kind": "route",
+      "layout": "Таблица моих задач, фильтры по contract, pagination",
+      "guard": "Не смешивать личную и manager queue.",
+      "links": [
+        "TSK-P04",
+        "TSK-P03",
+        "TSK-P02"
+      ],
+      "operations": [
+        "taskNativeMine"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeMine",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "state",
+              "label": "Состояние",
+              "control": "select",
+              "required": false,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "limit",
+              "label": "Лимит",
+              "control": "pagination",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "offset",
+              "label": "Смещение",
+              "control": "pagination",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "taskNativeMine",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[].title",
+              "label": "Задача",
+              "control": "column",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].state",
+              "label": "Состояние",
+              "control": "badge",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].dueAt",
+              "label": "Срок",
+              "control": "datetime",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].id",
+              "label": "Идентификатор",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P02",
+      "kind": "route",
+      "layout": "Доска по фактическим состояниям, карточки",
+      "guard": "Не drag-and-drop mutation без отдельной approved команды; не терять pagination.",
+      "links": [
+        "TSK-P04"
+      ],
+      "operations": [
+        "taskNativeMine"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeMine",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[].title",
+              "label": "Задача",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].state",
+              "label": "Статус",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].dueAt",
+              "label": "Срок",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P03",
+      "kind": "form",
+      "layout": "Форма создания, разрешенный assignee, сроки",
+      "guard": "Не подменять identity исполнителя; validation и повтор через owner semantics.",
+      "links": [
+        "TSK-P04"
+      ],
+      "operations": [
+        "taskNativeCreate"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeCreate",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.title",
+              "label": "Название",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 180,
+              "selector": null
+            },
+            {
+              "path": "$.assigneeUserId",
+              "label": "Исполнитель",
+              "control": "selector",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OPEN_OWNER_DISCOVERY_REVIEW"
+            },
+            {
+              "path": "$.dueAt",
+              "label": "Срок",
+              "control": "datetime",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ повтора",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P04",
+      "kind": "route",
+      "layout": "Карточка, состояние, контекст CRM, команды отдельно",
+      "guard": "Переход к CRM повторно авторизует target.",
+      "links": [
+        "TSK-P05",
+        "TSK-P06",
+        "TSK-P07",
+        "TSK-P09",
+        "TSK-P10"
+      ],
+      "operations": [
+        "taskNativeGet",
+        "getRadarTaskCrmLink"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeGet",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.title",
+              "label": "Задача",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.state",
+              "label": "Статус",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.dueAt",
+              "label": "Срок",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.assigneeUserId",
+              "label": "Исполнитель",
+              "control": "reference",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.version",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P05",
+      "kind": "panel",
+      "layout": "Start/block/resume/complete, причину по DTO",
+      "guard": "Допустимость по state и grant; без произвольного PATCH статуса.",
+      "links": [
+        "TSK-P04"
+      ],
+      "operations": [
+        "radarTaskBlock",
+        "radarTaskComplete",
+        "radarTaskResume",
+        "radarTaskStart"
+      ],
+      "groups": [
+        {
+          "operation": "radarTaskStart",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "radarTaskBlock",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "radarTaskResume",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "radarTaskComplete",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P06",
+      "kind": "dialog",
+      "layout": "Срок, timezone, подтверждение изменения",
+      "guard": "Не вычислять нарушение SLA вместо backend.",
+      "links": [
+        "TSK-P04",
+        "RAD-P03"
+      ],
+      "operations": [
+        "radarTaskDueAt"
+      ],
+      "groups": [
+        {
+          "operation": "radarTaskDueAt",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.dueAt",
+              "label": "Новый срок",
+              "control": "date",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P07",
+      "kind": "dialog",
+      "layout": "Выбор нового исполнителя, подтверждение",
+      "guard": "Свежая ответственность; отозванный сотрудник не допустим.",
+      "links": [
+        "TSK-P04"
+      ],
+      "operations": [
+        "taskNativeAssign"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeAssign",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.assigneeUserId",
+              "label": "Исполнитель",
+              "control": "selector",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            },
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P08",
+      "kind": "route",
+      "layout": "Управленческая очередь, фильтры, карточка",
+      "guard": "Отдельный manager scope; не fallback на own API при 403.",
+      "links": [
+        "TSK-P04",
+        "TSK-P07",
+        "TSK-P12"
+      ],
+      "operations": [
+        "listRadarManagerTasks",
+        "taskNativeQueue",
+        "getRadarManagerTask"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeQueue",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "afterId",
+              "label": "Курсор",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "limit",
+              "label": "Лимит",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "taskNativeQueue",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].title",
+              "label": "Задача",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].assigneeUserId",
+              "label": "Исполнитель",
+              "control": "reference",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].state",
+              "label": "Статус",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].dueAt",
+              "label": "Срок",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.nextAfterId",
+              "label": "Курсор",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P09",
+      "kind": "tab",
+      "layout": "История собственная/manager, события, время",
+      "guard": "Не смешивать два режима и не редактировать историю.",
+      "links": [
+        "TSK-P04"
+      ],
+      "operations": [
+        "getRadarManagerTaskHistory",
+        "taskNativeHistory"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeHistory",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$[].action",
+              "label": "Команда",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].from",
+              "label": "Было",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].to",
+              "label": "Стало",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].occurredAt",
+              "label": "Время",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$[].reasonCode",
+              "label": "Причина",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P10",
+      "kind": "dialog",
+      "layout": "Отмена/архив, последствия, причина при наличии",
+      "guard": "Отмена и архив не одно состояние; подтвержденный результат сервера.",
+      "links": [
+        "TSK-P04",
+        "TSK-P01"
+      ],
+      "operations": [
+        "radarTaskArchive",
+        "radarTaskCancel"
+      ],
+      "groups": [
+        {
+          "operation": "radarTaskArchive",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "radarTaskCancel",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P11",
+      "kind": "panel",
+      "layout": "Pending reconciliation, создание followup, ссылка",
+      "guard": "При ambiguous outcome сначала reopen/reconcile, не создавать повторно.",
+      "links": [
+        "TSK-P04",
+        "CRM-P09"
+      ],
+      "operations": [
+        "taskNativePending",
+        "taskNativeFollowupCreate"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeFollowupCreate",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.title",
+              "label": "Задача",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 180,
+              "selector": null
+            },
+            {
+              "path": "$.assigneeUserId",
+              "label": "Исполнитель",
+              "control": "selector",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            },
+            {
+              "path": "$.dueAt",
+              "label": "Срок",
+              "control": "date",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TSK-P12",
+      "kind": "wizard",
+      "layout": "Unavailable queue, выбор recovery action, результат",
+      "guard": "Stop/requeue/assign только по текущему состоянию; не выполнять все подряд.",
+      "links": [
+        "TSK-P04",
+        "TSK-P08"
+      ],
+      "operations": [
+        "taskNativeUnavailable",
+        "taskNativeReconcile",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop",
+        "taskNativeRecoveryAssign"
+      ],
+      "groups": [
+        {
+          "operation": "taskNativeUnavailable",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].title",
+              "label": "Задача",
+              "control": "display",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].state",
+              "label": "Статус",
+              "control": "display",
+              "required": true,
+              "options": [
+                "OPEN",
+                "IN_PROGRESS",
+                "BLOCKED",
+                "COMPLETED",
+                "ARCHIVED",
+                "QUEUED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].assigneeUserId",
+              "label": "Исполнитель",
+              "control": "reference",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P01",
+      "kind": "route",
+      "layout": "Реестр клиентов, поиск, фильтры, тип клиента",
+      "guard": "Не смешивать архив и активный default; PII по scope.",
+      "links": [
+        "CRM-P02",
+        "CRM-P03",
+        "CRM-P04"
+      ],
+      "operations": [
+        "crmCustomerList"
+      ],
+      "groups": [
+        {
+          "operation": "crmCustomerList",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "type",
+              "label": "Тип",
+              "control": "select",
+              "required": false,
+              "options": [
+                "PERSON",
+                "COMPANY"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "status",
+              "label": "Статус",
+              "control": "select",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "companyNameContains",
+              "label": "Название компании",
+              "control": "text",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": 100,
+              "selector": null
+            },
+            {
+              "path": "categoryCode",
+              "label": "Категория",
+              "control": "text",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "regionZoneId",
+              "label": "Регион",
+              "control": "selector",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": "OPEN_OWNER_DISCOVERY_REVIEW"
+            },
+            {
+              "path": "page",
+              "label": "Страница",
+              "control": "pagination",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "size",
+              "label": "Размер",
+              "control": "pagination",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmCustomerList",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].companyLabel",
+              "label": "Компания",
+              "control": "column",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].type",
+              "label": "Тип",
+              "control": "column",
+              "required": false,
+              "options": [
+                "PERSON",
+                "COMPANY"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "badge",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].categoryCode",
+              "label": "Категория",
+              "control": "column",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].contractExpiry.indicator",
+              "label": "Договор",
+              "control": "badge",
+              "required": false,
+              "options": [
+                "NO_CONTRACT",
+                "NO_ACTIVE_CONTRACT",
+                "NOT_STARTED",
+                "OPEN_ENDED",
+                "EXPIRED",
+                "CRITICAL",
+                "EXPIRING_SOON",
+                "ACTIVE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].createdAt",
+              "label": "Создан",
+              "control": "datetime",
+              "required": false,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Идентификатор",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P02",
+      "kind": "form",
+      "layout": "Форма физлица, identity и контакты только DTO",
+      "guard": "Не объединять физлицо и юрлицо; защита PII, duplicate review.",
+      "links": [
+        "CRM-P04"
+      ],
+      "operations": [
+        "crmCreatepersons"
+      ],
+      "groups": [
+        {
+          "operation": "crmCreatepersons",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.name",
+              "label": "Имя",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 200,
+              "selector": null
+            },
+            {
+              "path": "$.katoCode",
+              "label": "Территория",
+              "control": "selector",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": "OPEN_OWNER_DISCOVERY_REVIEW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P03",
+      "kind": "form",
+      "layout": "Форма юрлица, реквизиты и validation",
+      "guard": "Не выдумывать проверку БИН/внешний registry.",
+      "links": [
+        "CRM-P04"
+      ],
+      "operations": [
+        "crmCreatecompanies"
+      ],
+      "groups": [
+        {
+          "operation": "crmCreatecompanies",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.name",
+              "label": "Наименование",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 200,
+              "selector": null
+            },
+            {
+              "path": "$.katoCode",
+              "label": "Территория",
+              "control": "selector",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": "OPEN_OWNER_DISCOVERY_REVIEW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P04",
+      "kind": "route",
+      "layout": "Профиль клиента, состояние, allowed edit/lifecycle, вкладки",
+      "guard": "Intelligence Customer 360 отдельные контракты; не смешивать read models.",
+      "links": [
+        "CRM-P05",
+        "CRM-P07",
+        "CRM-P09",
+        "CRM-P12",
+        "CRM-P13",
+        "CRM-P14",
+        "CRM-P17"
+      ],
+      "operations": [
+        "crmCustomerGet",
+        "crmCustomerStatus",
+        "crmArchiveCustomer",
+        "crmRestoreCustomer",
+        "crmUpdatecompany",
+        "crmUpdateperson"
+      ],
+      "groups": [
+        {
+          "operation": "crmCustomerGet",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.name",
+              "label": "Имя или название",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.type",
+              "label": "Тип",
+              "control": "display",
+              "required": false,
+              "options": [
+                "PERSON",
+                "COMPANY"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.katoCode",
+              "label": "Территория",
+              "control": "reference",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.rowVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P05",
+      "kind": "tab",
+      "layout": "Контакты, create/edit, статус и история",
+      "guard": "Архивирование не удаление; не показывать PII вне scope.",
+      "links": [
+        "CRM-P04"
+      ],
+      "operations": [
+        "crmContactList",
+        "crmContactGet",
+        "crmContactHistory",
+        "crmContactStatus",
+        "crmCreateContact",
+        "crmarchiveContact",
+        "crmrestoreContact",
+        "crmUpdateContact"
+      ],
+      "groups": [
+        {
+          "operation": "crmContactList",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].name",
+              "label": "Контакт",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].email",
+              "label": "Email",
+              "control": "scoped",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].phone",
+              "label": "Телефон",
+              "control": "scoped",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].primary",
+              "label": "Основной",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmCreateContact",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.customerId",
+              "label": "Клиент",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.name",
+              "label": "Имя",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 200,
+              "selector": null
+            },
+            {
+              "path": "$.email",
+              "label": "Email",
+              "control": "scoped",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": 320,
+              "selector": null
+            },
+            {
+              "path": "$.phone",
+              "label": "Телефон",
+              "control": "scoped",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": 50,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P06",
+      "kind": "route",
+      "layout": "Категории, create/rename/archive/assign",
+      "guard": "Не делать batch assign если нет контракта.",
+      "links": [
+        "CRM-P04"
+      ],
+      "operations": [
+        "crmCategoryList",
+        "crmCategoryGet",
+        "crmCategoryCreate",
+        "crmCategoryArchive",
+        "crmCategoryRename",
+        "crmAssignCategory"
+      ],
+      "groups": [
+        {
+          "operation": "crmCategoryList",
+          "direction": "query",
+          "fields": [
+            {
+              "path": "activeOnly",
+              "label": "Активные",
+              "control": "checkbox",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "page",
+              "label": "Страница",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "size",
+              "label": "Размер",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int32",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmCategoryList",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].code",
+              "label": "Код",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].name",
+              "label": "Название",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "ACTIVE",
+                "ARCHIVED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmCategoryCreate",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.code",
+              "label": "Код",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.name",
+              "label": "Название",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": 120,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P07",
+      "kind": "route",
+      "layout": "Реестр договоров, создание",
+      "guard": "Продление из карточки; фильтры только query params.",
+      "links": [
+        "CRM-P08"
+      ],
+      "operations": [
+        "crmContractList",
+        "crmContractCreate"
+      ],
+      "groups": [
+        {
+          "operation": "crmContractList",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].contractCode",
+              "label": "Договор",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].startsOn",
+              "label": "Начало",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].endsOn",
+              "label": "Окончание",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "DRAFT",
+                "ACTIVE",
+                "CLOSED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].expiryIndicator",
+              "label": "Срок",
+              "control": "display",
+              "required": false,
+              "options": [
+                "NOT_STARTED",
+                "OPEN_ENDED",
+                "VALID",
+                "EXPIRING_SOON",
+                "EXPIRED",
+                "CLOSED",
+                "CANCELLED",
+                "DRAFT"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmContractCreate",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.customerId",
+              "label": "Клиент",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.code",
+              "label": "Номер",
+              "control": "text",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.startsOn",
+              "label": "Начало",
+              "control": "date",
+              "required": true,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.endsOn",
+              "label": "Окончание",
+              "control": "date",
+              "required": false,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.asOf",
+              "label": "Дата оценки",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P08",
+      "kind": "route",
+      "layout": "Договор, сроки, status, renew, history",
+      "guard": "Смена даты и lifecycle раздельно; не генерировать оплату/счета.",
+      "links": [
+        "CRM-P04",
+        "CRM-P07"
+      ],
+      "operations": [
+        "crmContractGet",
+        "crmContractHistory",
+        "crmContractRenew",
+        "crmContractChangeDates",
+        "crmContractChangeStatus"
+      ],
+      "groups": [
+        {
+          "operation": "crmContractGet",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.contractCode",
+              "label": "Номер",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.startsOn",
+              "label": "Начало",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.endsOn",
+              "label": "Окончание",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "DRAFT",
+                "ACTIVE",
+                "CLOSED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.expiryIndicator",
+              "label": "Срок",
+              "control": "display",
+              "required": false,
+              "options": [
+                "NOT_STARTED",
+                "OPEN_ENDED",
+                "VALID",
+                "EXPIRING_SOON",
+                "EXPIRED",
+                "CLOSED",
+                "CANCELLED",
+                "DRAFT"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.rowVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P09",
+      "kind": "route",
+      "layout": "Взаимодействия, список/detail, assign/complete/cancel",
+      "guard": "Не создавать задачу автоматически без owner результата.",
+      "links": [
+        "CRM-P10",
+        "TSK-P11"
+      ],
+      "operations": [
+        "crmInteractionList",
+        "crmInteractionGet",
+        "crmInteractionHistory",
+        "crmInteractionCreate",
+        "crmInteractionCancel",
+        "crmInteractionComplete",
+        "crmInteractionAssign"
+      ],
+      "groups": [
+        {
+          "operation": "crmInteractionList",
+          "direction": "response",
+          "fields": [
+            {
+              "path": "$.items[].kind",
+              "label": "Вид",
+              "control": "display",
+              "required": false,
+              "options": [
+                "CALL",
+                "MEETING",
+                "EMAIL",
+                "NOTE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].status",
+              "label": "Статус",
+              "control": "display",
+              "required": false,
+              "options": [
+                "OPEN",
+                "COMPLETED",
+                "CANCELLED"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].occurredAt",
+              "label": "Время",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].nextActionAt",
+              "label": "Следующее действие",
+              "control": "display",
+              "required": false,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].responsibleUserId",
+              "label": "Ответственный",
+              "control": "reference",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.items[].id",
+              "label": "Объект",
+              "control": "system",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        },
+        {
+          "operation": "crmInteractionCreate",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.customerId",
+              "label": "Клиент",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.contactId",
+              "label": "Контакт",
+              "control": "selector",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            },
+            {
+              "path": "$.kind",
+              "label": "Вид",
+              "control": "select",
+              "required": true,
+              "options": [
+                "CALL",
+                "MEETING",
+                "EMAIL",
+                "NOTE"
+              ],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.responsibleUserId",
+              "label": "Ответственный",
+              "control": "selector",
+              "required": false,
+              "options": [],
+              "format": "uuid",
+              "maxLength": null,
+              "selector": "OWNER_SCOPE_AND_DISCOVERY_OPEN"
+            },
+            {
+              "path": "$.occurredAt",
+              "label": "Время",
+              "control": "date",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.nextActionAt",
+              "label": "Следующее действие",
+              "control": "date",
+              "required": false,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.requestKey",
+              "label": "Ключ",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": null,
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CRM-P10",
+      "kind": "panel",
+      "layout": "Следующее действие, дата, ответственный",
+      "guard": "Связь next action и task требует отдельной проверки; не считать одной транзакцией.",
+      "links": [
+        "TSK-P11",
+        "CRM-P09"
+      ],
+      "operations": [
+        "crmInteractionNextAction"
+      ],
+      "groups": [
+        {
+          "operation": "crmInteractionNextAction",
+          "direction": "request",
+          "fields": [
+            {
+              "path": "$.nextActionAt",
+              "label": "Следующее действие",
+              "control": "date",
+              "required": true,
+              "options": [],
+              "format": "date-time",
+              "maxLength": null,
+              "selector": null
+            },
+            {
+              "path": "$.expectedVersion",
+              "label": "Версия",
+              "control": "system",
+              "required": true,
+              "options": [],
+              "format": "int64",
+              "maxLength": null,
+              "selector": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

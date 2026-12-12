@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { visiblePages, healthPath, healthIsUp } from '../src/model.ts';
+import { visiblePages, healthPath, healthIsUp, parsePreviewRoute } from '../src/model.ts';
 const registry = JSON.parse(fs.readFileSync(new URL('../src/design-preview.json', import.meta.url)));
 test('canonical projection contains unique 223 pages and 13 workplaces', () => {
   assert.equal(registry.pages.length, 223);
@@ -20,4 +20,16 @@ test('relative health path preserves prefix and ignores hash', () => {
 test('health does not mistake arbitrary successful JSON for RM', () => {
   assert.equal(healthIsUp({status:'UP',application:'RM'}), true);
   for (const x of [null,{}, {status:'UP'}, {status:'DOWN',application:'RM'}]) assert.equal(healthIsUp(x), false);
+});
+
+test('preview routes are scoped to the design workplace and reject malformed hashes',()=>{
+  const ids=registry.workspaces.map(w=>w.id);
+  assert.deepEqual(parsePreviewRoute('#WP-03/CRM-P01',registry.pages,ids),{workspace:'WP-03',page:'CRM-P01'});
+  assert.deepEqual(parsePreviewRoute('#WP-13/CRM-P01',registry.pages,ids),{workspace:'WP-13',page:null});
+  assert.deepEqual(parsePreviewRoute('#https://example.test',registry.pages,ids),{workspace:'WP-01',page:null});
+});
+test('27 unique authored page definitions reconcile with the projection',()=>{
+  const d=JSON.parse(fs.readFileSync(new URL('../src/pages/definitions.json',import.meta.url)));
+  assert.equal(d.pages.length,27);assert.equal(new Set(d.pages.map(p=>p.id)).size,27);
+  for(const p of d.pages){assert.ok(registry.pages.some(x=>x.id===p.id));assert.ok(p.operations.length);assert.ok(p.groups.length);}
 });
