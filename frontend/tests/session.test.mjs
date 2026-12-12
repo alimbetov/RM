@@ -146,3 +146,21 @@ test('RBAC mutation without observed effect reports unknown outcome and no snaps
   await c.refresh();await c.select('a');await c.loadRbac('role');await c.changeRole({kind:'permission',roleId:'role',permission:'CRM_READ',grant:true});
   assert.equal(c.getSnapshot().failure,'unknown-outcome');assert.equal(c.getSnapshot().rbac,null);
 });
+
+test('share code memory-only projection clears on invalidation',async()=>{
+  const c=createSessionCoordinator(api({issueShareCode:async()=>({token:'fixture',expiresAt:new Date(Date.now()+600000).toISOString()})}));
+  await c.refresh();await c.issueShareCode('b');assert.equal(c.getSnapshot().share.token,'fixture');
+  c.invalidate();assert.equal(c.getSnapshot().share,null);
+});
+test('warehouse selector requires both independent server permissions',async()=>{
+  let calls=0;const c=createSessionCoordinator(api({myAccess:async()=>rbMy,warehouses:async()=>{calls++;return rbMembers}}));
+  await c.refresh();await c.select('a');await c.loadWarehouse();assert.equal(calls,0);assert.equal(c.getSnapshot().failure,'denied');
+});
+test('warehouse assignment verifies exact scope then clears on tenant change',async()=>{
+  const page=items=>({items,page:0,size:20,totalElements:items.length,totalPages:items.length?1:0});
+  let rows=[],calls=0;
+  const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['TENANT_RBAC_MANAGE','ORGANIZATION_LOCATION_READ']}),warehouses:async()=>page([{id:'w',name:'W',status:'ACTIVE',rowVersion:0}]),members:async()=>page([{userId:'u',membershipRole:'MEMBER',status:'ACTIVE',rowVersion:0,joinedAt:'fixture'}]),warehouseStaff:async()=>page(rows),memberScopes:async()=>page(rows),changeWarehouseScope:async()=>{calls++;rows=[{warehouseId:'w',userId:'u',state:'ACTIVE',warehouseStatus:'ACTIVE',rowVersion:0}]}}));
+  await c.refresh();await c.select('a');await c.loadWarehouse(0,0,'w','u');await c.changeWarehouse(true);
+  assert.equal(calls,1);assert.equal(c.getSnapshot().warehouse.confirmed,true);
+  await c.select('b');assert.equal(c.getSnapshot().warehouse,null);
+});

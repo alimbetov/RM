@@ -22,6 +22,10 @@ export type RoleCommand =
  | {kind:'permission';roleId:string;permission:string;grant:boolean}
  | {kind:'assignment';roleId:string;userId:string;grant:boolean}
  | {kind:'own';roleId:string;grant:boolean};
+export type ShareCode = {token:string;expiresAt:string};
+export type Warehouse = {id:string;name:string;status:string;rowVersion:number};
+export type WarehouseScope = {warehouseId:string;userId:string;state:'ACTIVE'|'REVOKED';warehouseStatus:string;rowVersion:number};
+export type IamPage<T> = {items:T[];page:number;size:number;totalElements:number;totalPages:number};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -64,6 +68,17 @@ function parsedList<T>(x:unknown,parse:(v:unknown)=>T|null,key:(v:T)=>string):T[
   for(const item of x){const value=parse(item);if(value===null)throw new IamFailure('invalid-response');out.push(value);}
   if(new Set(out.map(key)).size!==out.length)throw new IamFailure('invalid-response');
   return out;
+}
+const sharePattern=/^[A-Za-z0-9_-]{43}$/;
+function pageResult<T>(x:unknown,page:number,parse:(v:unknown)=>T|null,key:(v:T)=>string):IamPage<T>{
+  if(!isObject(x)||x.page!==page||x.size!==20||!integer(x.totalElements)||!integer(x.totalPages))throw new IamFailure('invalid-response');
+  const items=parsedList(x.items,parse,key);
+  if(items.length>20)throw new IamFailure('invalid-response');
+  return {items,page,size:20,totalElements:x.totalElements,totalPages:x.totalPages};
+}
+function scopeRow(x:unknown):WarehouseScope|null{
+  if(!isObject(x)||!isUuid(x.warehouseId)||!isUuid(x.userId)||(x.state!=='ACTIVE'&&x.state!=='REVOKED')||typeof x.warehouseStatus!=='string'||!integer(x.rowVersion))return null;
+  return {warehouseId:x.warehouseId,userId:x.userId,state:x.state,warehouseStatus:x.warehouseStatus,rowVersion:x.rowVersion};
 }
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
@@ -113,7 +128,51 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!isUuid(roleId))throw new IamFailure('invalid');
     return tenantPath(tenantId)+'roles/'+roleId;
   }
+  function pageQuery(page:number):string{
+    if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
+    return 'page='+page+'&size=20';
+  }
   return {
+    async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
+      if(!isUuid(tenantId))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=await json(await post('me/invitation-code',200,{tenantId},signal),true);
+        if(!isObject(v)||typeof v.token!=='string'||!sharePattern.test(v.token)||!dateTime(v.expiresAt))throw new IamFailure('unknown-outcome');
+        return {token:v.token,expiresAt:v.expiresAt};
+      });
+    },
+    async revokeShareCode(signal?:AbortSignal):Promise<void>{
+      await exclusive(()=>post('me/invitation-code',204,undefined,signal,'DELETE'));
+    },
+    async redeemShareCode(tenantId:string,token:string,signal?:AbortSignal):Promise<Member>{
+      if(!sharePattern.test(token))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const m=member(await json(await post(tenantPath(tenantId)+'invitations/redeem-code',200,{token},signal),true));
+        if(!m||m.status!=='INVITED'||m.membershipRole!=='MEMBER')throw new IamFailure('unknown-outcome');return m;
+      });
+    },
+    async warehouses(tenantId:string,page:number,signal?:AbortSignal):Promise<IamPage<Warehouse>>{
+      if(!isUuid(tenantId))throw new IamFailure('invalid');
+      const v=await json(await request('tenants/'+tenantId+'/organization/locations?type=WAREHOUSE&'+pageQuery(page),'GET',200,undefined,undefined,signal));
+      return pageResult(v,page,x=>{
+        if(!isObject(x)||!isUuid(x.id)||x.workspaceId!==tenantId||x.type!=='WAREHOUSE'||typeof x.name!=='string'||typeof x.status!=='string'||!integer(x.rowVersion))return null;
+        return {id:x.id,name:x.name,status:x.status,rowVersion:x.rowVersion};
+      },w=>w.id);
+    },
+    async warehouseStaff(tenantId:string,warehouseId:string,page:number,signal?:AbortSignal):Promise<IamPage<WarehouseScope>>{
+      if(!isUuid(warehouseId))throw new IamFailure('invalid');
+      const v=await json(await request(tenantPath(tenantId)+'warehouses/'+warehouseId+'/staff?'+pageQuery(page),'GET',200,undefined,undefined,signal));
+      return pageResult(v,page,x=>{const s=scopeRow(x);return s?.warehouseId===warehouseId?s:null;},s=>s.userId);
+    },
+    async memberScopes(tenantId:string,userId:string,page:number,signal?:AbortSignal):Promise<IamPage<WarehouseScope>>{
+      if(!isUuid(userId))throw new IamFailure('invalid');
+      const v=await json(await request(tenantPath(tenantId)+'members/'+userId+'/warehouse-scopes?'+pageQuery(page),'GET',200,undefined,undefined,signal));
+      return pageResult(v,page,x=>{const s=scopeRow(x);return s?.userId===userId?s:null;},s=>s.warehouseId);
+    },
+    async changeWarehouseScope(tenantId:string,warehouseId:string,userId:string,grant:boolean,signal?:AbortSignal):Promise<void>{
+      if(!isUuid(warehouseId)||!isUuid(userId)||typeof grant!=='boolean')throw new IamFailure('invalid');
+      await exclusive(()=>post(tenantPath(tenantId)+'warehouses/'+warehouseId+'/staff/'+userId,204,undefined,signal,grant?'PUT':'DELETE'));
+    },
     async roles(tenantId:string,signal?:AbortSignal):Promise<FunctionalRole[]>{
       return parsedList(await json(await request(tenantPath(tenantId)+'roles','GET',200,undefined,undefined,signal)),role,r=>r.id);
     },

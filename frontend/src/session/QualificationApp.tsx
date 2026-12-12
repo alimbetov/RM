@@ -72,6 +72,12 @@ export function QualificationApp() {
     form.reset();
     void session.inviteMember(userId);
   }
+  useEffect(()=>{
+    if(!state.share)return;
+    const remaining=Date.parse(state.share.expiresAt)-Date.now();
+    const timer=window.setTimeout(()=>session.hideShareCode(),Math.max(0,remaining));
+    return ()=>window.clearTimeout(timer);
+  },[session,state.share]);
   const known=state.phase==='ready'||state.phase==='selected';
   if(!enabled)return <main><h1>Контекст очищен</h1><p>Для перехода в другой режим перезагрузите страницу. Если выход не был выполнен, серверная сессия может сохраняться.</p></main>;
   return <main className="iam-qualification" data-testid="iam-qualification">
@@ -113,6 +119,13 @@ export function QualificationApp() {
     </section>}
     {known&&!state.creationPending&&<section className="rm-panel" data-view-id="IAM-P11" aria-label="Входящие приглашения">
       <h2>Входящие приглашения</h2>
+      <form aria-label="Код для приглашения" onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);void session.issueShareCode(String(d.get('tenantId')??'').trim());f.reset();}}>
+        <label className="rm-field">UUID предприятия от владельца<input name="tenantId" required maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" autoComplete="off"/></label>
+        <button type="submit">Выпустить код для приглашения</button>
+      </form>
+      <button onClick={()=>void session.revokeShareCode()}>Отозвать мой код</button>
+      {state.share&&<div className="rm-panel"><p>Код для предприятия {state.share.tenantId}. Передайте лично владельцу. Не вставляйте в URL.</p><label className="rm-field">Одноразовый код<input readOnly value={state.share.token} autoComplete="off"/></label><p>Действует до {state.share.expiresAt}</p><button onClick={()=>session.hideShareCode()}>Скрыть код (без отзыва)</button></div>}
+      {state.admin.result==='code-revoked'&&<p role="status">Сервер подтвердил отзыв кода.</p>}
       <button disabled={state.busy} onClick={()=>void session.loadInvitations()}>Загрузить приглашения</button>
       {state.admin.result==='invitation-accepted'&&<p role="status">Приглашение принято; членство подтверждено списком предприятий. Выберите предприятие отдельно.</p>}
       {state.admin.inbox&&state.admin.inbox.length===0&&<p>Нет ожидающих приглашений.</p>}
@@ -120,6 +133,12 @@ export function QualificationApp() {
     </section>}
     {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Администрирование предприятия">
       <h2>Сотрудники: {state.selected.displayName}</h2>
+      <p>UUID предприятия для передачи сотруднику: {state.selected.tenantId}</p>
+      <form aria-label="Приглашение по коду сотрудника" onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);void session.redeemShareCode(String(d.get('token')??'').trim());f.reset();}}>
+        <label className="rm-field">Код сотрудника<input name="token" type="password" required minLength={43} maxLength={43} pattern="[A-Za-z0-9_-]{43}" autoComplete="off"/></label>
+        <button type="submit">Использовать код</button>
+      </form>
+      {state.admin.result==='code-redeemed'&&<p role="status">Приглашение создано. Сотрудник должен принять его отдельно.</p>}
       <p>Доступ к операциям проверяет сервер. UUID сотрудника предоставляется из доверенного квалификационного источника; глобальный поиск не подключён.</p>
       <form data-view-id="ORG-P08" aria-label="Приглашение сотрудника" onSubmit={inviteMember}>
         <label className="rm-field">UUID сотрудника<input name="userId" required maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" disabled={state.busy}/></label>
@@ -173,6 +192,25 @@ export function QualificationApp() {
         </section>
       </>}
     </section>}
+    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Складские назначения" data-view-id="ORG-P14">
+      <h2>Складская область ответственности</h2>
+      <p>Для списка складов требуется ORGANIZATION_LOCATION_READ, для управления назначениями — TENANT_RBAC_MANAGE. При необходимости владелец назначает себе рабочую роль. Scope не заменяет операционные полномочия.</p>
+      <button onClick={()=>void session.loadWarehouse()}>Загрузить склады и сотрудников</button>
+      {state.warehouse&&<>
+        {state.warehouse.confirmed&&<p role="status">Складское назначение подтверждено серверным чтением.</p>}
+        <h3 data-view-id="ORG-P05">Склады</h3>
+        {state.warehouse.locations.items.map(w=><button key={w.id} aria-pressed={state.warehouse?.warehouseId===w.id} onClick={()=>void session.loadWarehouse(state.warehouse?.locations.page??0,state.warehouse?.members.page??0,w.id,state.warehouse?.userId??null)}>{w.name} · {w.status}</button>)}
+        <button disabled={state.warehouse.locations.page===0} onClick={()=>void session.loadWarehouse((state.warehouse?.locations.page??0)-1,state.warehouse?.members.page??0)}>Предыдущие склады</button>
+        <button disabled={state.warehouse.locations.page+1>=state.warehouse.locations.totalPages} onClick={()=>void session.loadWarehouse((state.warehouse?.locations.page??0)+1,state.warehouse?.members.page??0)}>Следующие склады</button>
+        <h3>Сотрудники</h3>
+        {state.warehouse.members.items.map(m=><button key={m.userId} aria-pressed={state.warehouse?.userId===m.userId} onClick={()=>void session.loadWarehouse(state.warehouse?.locations.page??0,state.warehouse?.members.page??0,state.warehouse?.warehouseId??null,m.userId)}>{m.userId} · {m.status}</button>)}
+        <button disabled={state.warehouse.members.page===0} onClick={()=>void session.loadWarehouse(state.warehouse?.locations.page??0,(state.warehouse?.members.page??0)-1)}>Предыдущие сотрудники</button>
+        <button disabled={state.warehouse.members.page+1>=state.warehouse.members.totalPages} onClick={()=>void session.loadWarehouse(state.warehouse?.locations.page??0,(state.warehouse?.members.page??0)+1)}>Следующие сотрудники</button>
+        {state.warehouse.staff&&<section><h3>Назначения по складу</h3><ul>{state.warehouse.staff.items.map(s=><li key={s.userId}>{s.userId} · {s.state} · v{s.rowVersion}</li>)}</ul><button disabled={state.warehouse.staff.page===0} onClick={()=>{const w=state.warehouse;if(w)void session.loadWarehouse(w.locations.page,w.members.page,w.warehouseId,w.userId,(w.staff?.page??0)-1,w.scopes?.page??0)}}>Предыдущие назначения</button><button disabled={state.warehouse.staff.page+1>=state.warehouse.staff.totalPages} onClick={()=>{const w=state.warehouse;if(w)void session.loadWarehouse(w.locations.page,w.members.page,w.warehouseId,w.userId,(w.staff?.page??0)+1,w.scopes?.page??0)}}>Следующие назначения</button></section>}
+        {state.warehouse.scopes&&<section><h3>Складские области сотрудника</h3><ul>{state.warehouse.scopes.items.map(s=><li key={s.warehouseId}>{s.warehouseId} · {s.state} · {s.warehouseStatus} · v{s.rowVersion}</li>)}</ul><button disabled={state.warehouse.scopes.page===0} onClick={()=>{const w=state.warehouse;if(w)void session.loadWarehouse(w.locations.page,w.members.page,w.warehouseId,w.userId,w.staff?.page??0,(w.scopes?.page??0)-1)}}>Предыдущие области</button><button disabled={state.warehouse.scopes.page+1>=state.warehouse.scopes.totalPages} onClick={()=>{const w=state.warehouse;if(w)void session.loadWarehouse(w.locations.page,w.members.page,w.warehouseId,w.userId,w.staff?.page??0,(w.scopes?.page??0)+1)}}>Следующие области</button></section>}
+        {state.warehouse.warehouseId&&state.warehouse.userId&&<div className="rm-actions"><button disabled={!state.warehouse.locations.items.some(w=>w.id===state.warehouse?.warehouseId&&w.status==='ACTIVE')||!state.warehouse.members.items.some(m=>m.userId===state.warehouse?.userId&&m.status==='ACTIVE')} onClick={()=>void session.changeWarehouse(true)}>Назначить склад</button><button onClick={()=>void session.changeWarehouse(false)}>Отозвать назначение</button></div>}
+      </>}
+    </section>}
     {state.creationPending&&<section className="rm-panel" role="alert" data-testid="enterprise-pending"><h2>Результат создания требует проверки</h2><p>Проверьте сессию и список предприятий. Отсутствие предприятия в списке не доказывает отмену операции. Повторное создание и выбор заблокированы в текущем контуре; не создавайте новый запрос после выхода или перезагрузки, пока результат не выяснен.</p></section>}
     {known&&!state.creationPending&&<form className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
       <h2>{state.tenants.length?'Создать дополнительное предприятие':'Создать первое предприятие'}</h2>
@@ -182,6 +220,6 @@ export function QualificationApp() {
       <label className="rm-field">Код страны (ISO alpha-2)<input name="countryCode" defaultValue="KZ" required pattern="[A-Za-z]{2}" maxLength={2} disabled={state.busy}/></label>
       <button type="submit" disabled={state.busy}>Создать предприятие</button>
     </form>}
-    <footer>IAM / ORG · R5B–C candidate · RU · production HOLD</footer>
+    <footer>IAM / ORG · R5D candidate · RU · production HOLD</footer>
   </main>;
 }

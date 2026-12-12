@@ -1,9 +1,9 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
-export type AdminResult = 'invitation-issued'|'invitation-accepted';
+export type AdminResult = 'invitation-issued'|'invitation-accepted'|'code-redeemed'|'code-revoked';
 type Administration = Readonly<{inbox:readonly Readonly<Invitation>[]|null;members:Readonly<Omit<MemberPage,'items'>&{items:readonly Readonly<MemberPage['items'][number]>[]}>|null;result:AdminResult|null}>;
 const emptyAdmin:Administration=Object.freeze({inbox:null,members:null,result:null});
 function adminSnapshot(inbox:Invitation[]|null=null,members:MemberPage|null=null,result:AdminResult|null=null):Administration{
@@ -14,7 +14,10 @@ function freezeAccess(a:EffectiveAccess):Readonly<EffectiveAccess>{return Object
 function rbacSnapshot(roles:FunctionalRole[],assignments:RoleAssignment[],members:MemberPage|null,my:EffectiveAccess|null,roleId:string|null,grants:string[],employee:EmployeeAccess|null,result=false):RbacSnapshot{
   return Object.freeze({roles:Object.freeze(roles.map(r=>Object.freeze({...r}))),assignments:Object.freeze(assignments.map(a=>Object.freeze({...a}))),members:adminSnapshot(null,members).members,my:my&&freezeAccess(my),roleId,grants:Object.freeze([...grants]),employee:employee&&Object.freeze({...employee,effective:employee.effective&&freezeAccess(employee.effective)}),result});
 }
-export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null}>;
+type ReadPage<T> = Readonly<Omit<IamPage<T>,'items'>&{items:readonly Readonly<T>[]}>;
+function freezePage<T extends object>(p:IamPage<T>):ReadPage<T>{return Object.freeze({...p,items:Object.freeze(p.items.map(x=>Object.freeze({...x})))});}
+type WarehouseView=Readonly<{locations:ReadPage<Warehouse>;members:ReadPage<MemberPage['items'][number]>;warehouseId:string|null;staff:ReadPage<WarehouseScope>|null;userId:string|null;scopes:ReadPage<WarehouseScope>|null;confirmed:boolean}>;
+export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
 function failureOf(e:unknown):IamFailureKind {
   if(e instanceof Error && e.name==='IamFailure' && 'kind' in e && typeof e.kind==='string' && failures.has(e.kind))return e.kind as IamFailureKind;
@@ -27,9 +30,9 @@ export function createSessionCoordinator(api:SessionApi) {
   let epoch=0, pending=false, read:AbortController|null=null;
   let creation:{tenantId:string;displayName:string;organizationId?:string}|null=null;
   const listeners=new Set<()=>void>();
-  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null,admin:emptyAdmin,rbac:null});
-  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null,admin:Administration=emptyAdmin,rbac:RbacSnapshot|null=null) {
-    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult,admin,rbac});
+  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null,admin:emptyAdmin,rbac:null,share:null,warehouse:null});
+  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null,admin:Administration=emptyAdmin,rbac:RbacSnapshot|null=null,share:SessionSnapshot['share']=null,warehouse:WarehouseView|null=null) {
+    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult,admin,rbac,share,warehouse});
     listeners.forEach(listener=>listener());
   }
   function clear(phase:SessionPhase){epoch++;read?.abort();read=null;publish(phase);return epoch;}
@@ -78,6 +81,28 @@ export function createSessionCoordinator(api:SessionApi) {
     const grants=selected?await api.rolePermissions(tenantId,selected):[];if(token!==epoch)return stale();
     const employee=userId&&members.items.some(m=>m.userId===userId)?await api.employeeAccess(tenantId,userId):null;
     return rbacSnapshot(roles,assignments,members,my,selected,grants,employee,result);
+  }
+  async function scopedWarehouse(expected:Readonly<Tenant>,work:(tenantId:string,token:number)=>Promise<WarehouseView|null>){
+    await mutate(async token=>{
+      const before=await api.tenants();if(token!==epoch)return;
+      if(!before.some(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId)){publish('error',[],null,'denied');return;}
+      const my=await api.myAccess(expected.tenantId);if(token!==epoch)return;
+      if(!my.permissions.includes('TENANT_RBAC_MANAGE')||!my.permissions.includes('ORGANIZATION_LOCATION_READ')){publish('error',[],null,'denied');return;}
+      const view=await work(expected.tenantId,token);if(token!==epoch)return;
+      const after=await api.tenants();if(token!==epoch)return;
+      const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced);
+      if(!current||!view){publish('error',[],null,'denied');return;}
+      publish('selected',after,current,null,null,emptyAdmin,null,null,view);
+    });
+  }
+  async function readWarehouse(tenantId:string,token:number,locationPage:number,memberPage:number,warehouseId:string|null,userId:string|null,staffPage=0,scopePage=0,confirmed=false):Promise<WarehouseView|null>{
+    const locations=await api.warehouses(tenantId,locationPage);if(token!==epoch)return null;
+    const members=await api.members(tenantId,memberPage);if(token!==epoch)return null;
+    const w=locations.items.some(x=>x.id===warehouseId)?warehouseId:null;
+    const u=members.items.some(x=>x.userId===userId)?userId:null;
+    const staff=w?await api.warehouseStaff(tenantId,w,staffPage):null;if(token!==epoch)return null;
+    const scopes=u?await api.memberScopes(tenantId,u,scopePage):null;if(token!==epoch)return null;
+    return Object.freeze({locations:freezePage(locations),members:freezePage(members),warehouseId:w,staff:staff&&freezePage(staff),userId:u,scopes:scopes&&freezePage(scopes),confirmed});
   }
   return {
     getSnapshot:()=>state,
@@ -207,6 +232,64 @@ export function createSessionCoordinator(api:SessionApi) {
         else {const role=after.roles.find(r=>r.id===command.roleId);confirmed=!!role&&role.active&&!!after.my&&after.my.functionalRoles.includes(role.code)===command.grant;}
         if(!confirmed||!after.my?.permissions.includes('TENANT_RBAC_MANAGE'))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
         return after;
+      });
+    },
+    hideShareCode(){
+      if(state.share){state=Object.freeze({...state,share:null});listeners.forEach(l=>l());}
+    },
+    async issueShareCode(tenantId:string){
+      if(pending||creation||!['ready','selected'].includes(state.phase))return;
+      await mutate(async token=>{
+        await api.tenants();if(token!==epoch)return;
+        const code=await api.issueShareCode(tenantId);if(token!==epoch)return;
+        const list=await api.tenants();if(token!==epoch)return;
+        if(Date.parse(code.expiresAt)<=Date.now()){publish('ready',list,null,'unknown-outcome');return;}
+        publish('ready',list,null,null,null,emptyAdmin,null,Object.freeze({...code,tenantId}));
+      });
+    },
+    async revokeShareCode(){
+      if(pending||creation||!['ready','selected'].includes(state.phase))return;
+      await mutate(async token=>{
+        await api.revokeShareCode();if(token!==epoch)return;
+        const list=await api.tenants();if(token===epoch)publish('ready',list,null,null,null,adminSnapshot(null,null,'code-revoked'));
+      });
+    },
+    async redeemShareCode(code:string){
+      const expected=state.selected;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      await mutate(async token=>{
+        const before=await api.tenants();if(token!==epoch)return;
+        if(!before.some(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId)){publish('error',[],null,'denied');return;}
+        await api.redeemShareCode(expected.tenantId,code);if(token!==epoch)return;
+        const members=await api.members(expected.tenantId,0);if(token!==epoch)return;
+        const after=await api.tenants();if(token!==epoch)return;
+        const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole);
+        if(!current){publish('error',[],null,'denied');return;}
+        publish('selected',after,current,null,null,adminSnapshot(null,members,'code-redeemed'));
+      });
+    },
+    async loadWarehouse(locationPage=0,memberPage=0,warehouseId:string|null=null,userId:string|null=null,staffPage=0,scopePage=0){
+      const expected=state.selected;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      await scopedWarehouse(expected,(tenantId,token)=>readWarehouse(tenantId,token,locationPage,memberPage,warehouseId,userId,staffPage,scopePage));
+    },
+    async changeWarehouse(grant:boolean){
+      const expected=state.selected,prev=state.warehouse;
+      if(pending||creation||state.phase!=='selected'||!expected||!prev?.warehouseId||!prev.userId)return;
+      const w=prev.warehouseId,u=prev.userId;
+      await scopedWarehouse(expected,async(tenantId,token)=>{
+        const before=await readWarehouse(tenantId,token,prev.locations.page,prev.members.page,w,u);
+        if(token!==epoch||!before)return before;
+        if(before.warehouseId!==w||before.userId!==u||(grant&&(!before.locations.items.some(x=>x.id===w&&x.status==='ACTIVE')||!before.members.items.some(x=>x.userId===u&&x.status==='ACTIVE'))))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        await api.changeWarehouseScope(tenantId,w,u,grant);if(token!==epoch)return null;
+        // Positive evidence: seek the exact pair across the member scope pages.
+        let match:WarehouseScope|undefined;
+        for(let p=0;p<1000;p++){
+          const result=await api.memberScopes(tenantId,u,p);if(token!==epoch)return null;
+          match=result.items.find(s=>s.warehouseId===w);if(match||p+1>=result.totalPages)break;
+        }
+        if(!match||match.state!==(grant?'ACTIVE':'REVOKED'))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
+        return readWarehouse(tenantId,token,prev.locations.page,prev.members.page,w,u,0,0,true);
       });
     },
     async select(tenantId:string){

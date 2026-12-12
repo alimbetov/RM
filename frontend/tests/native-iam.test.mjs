@@ -81,3 +81,33 @@ test('role create validates canonical response and GET role list',async()=>{
   await client.roleCommand(id,{kind:'create',code:'CRM_OPERATOR',displayName:'CRM'});
   assert.deepEqual(await client.roles(id),[roleFixture]);assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/iam/roles');
 });
+
+test('share code issue revoke redeem use scoped paths and exact secret body',async()=>{
+  const token='a'.repeat(43),expiresAt='2027-01-01T00:00:00Z';
+  const {client,calls}=fixture([csrf(),json({token,expiresAt}),csrf(),new Response(null,{status:204}),csrf(),json({userId:org,membershipRole:'MEMBER',status:'INVITED'})]);
+  assert.deepEqual(await client.issueShareCode(id),{token,expiresAt});await client.revokeShareCode();await client.redeemShareCode(id,token);
+  assert.deepEqual(calls.filter(c=>c.init.method!=='GET').map(c=>[c.init.method,c.path]),[['POST','/rm/api/v1/iam/me/invitation-code'],['DELETE','/rm/api/v1/iam/me/invitation-code'],['POST','/rm/api/v1/tenants/'+id+'/iam/invitations/redeem-code']]);
+  assert.deepEqual(JSON.parse(calls[5].init.body),{token});assert.ok(calls.every(c=>!c.path.includes(token)));
+});
+test('share code invalid input never fetches; ACTIVE response is not invite success',async()=>{
+  const {client,calls}=fixture([csrf(),json({userId:org,membershipRole:'MEMBER',status:'ACTIVE'})]);
+  await assert.rejects(client.redeemShareCode(id,'short'),{kind:'invalid'});assert.equal(calls.length,0);
+  await assert.rejects(client.redeemShareCode(id,'a'.repeat(43)),{kind:'unknown-outcome'});
+});
+test('warehouse selectors use real org route and reject cross-tenant records',async()=>{
+  const row={id:org,workspaceId:id,type:'WAREHOUSE',name:'W',status:'ACTIVE',rowVersion:0};
+  const page=x=>({items:[x],page:0,size:20,totalElements:1,totalPages:1});
+  const {client,calls}=fixture([json(page(row)),json(page({...row,workspaceId:org}))]);
+  assert.equal((await client.warehouses(id,0)).items[0].name,'W');
+  assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/organization/locations?type=WAREHOUSE&page=0&size=20');
+  await assert.rejects(client.warehouses(id,0),{kind:'invalid-response'});
+});
+test('scope reads require exact warehouse and user; writes use PUT DELETE',async()=>{
+  const row={warehouseId:org,userId:id,state:'ACTIVE',warehouseStatus:'ACTIVE',rowVersion:0};
+  const page=x=>({items:[x],page:0,size:20,totalElements:1,totalPages:1});
+  const {client,calls}=fixture([json(page(row)),json(page({...row,userId:org})),csrf(),new Response(null,{status:204}),csrf(),new Response(null,{status:204})]);
+  assert.equal((await client.warehouseStaff(id,org,0)).items[0].state,'ACTIVE');
+  await assert.rejects(client.memberScopes(id,id,0),{kind:'invalid-response'});
+  await client.changeWarehouseScope(id,org,id,true);await client.changeWarehouseScope(id,org,id,false);
+  assert.deepEqual(calls.filter(c=>c.init.method!=='GET').map(c=>c.init.method),['PUT','DELETE']);
+});
