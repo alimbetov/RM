@@ -71,6 +71,10 @@ export const orderStates=Object.freeze(['PLACED','CONFIRMED','PREPARING','READY_
 export type OrderState=typeof orderStates[number];
 export type Reservation={id:string;tenantId:string;orderId:string;orderLineId:string;locationId:string;itemId:string;quantity:number;state:'ACTIVE'|'RELEASED'|'FULFILLED';createdAt:string;updatedAt:string};
 export type PickingQueueRow={orderId:string;status:'CONFIRMED'|'PREPARING'|'READY_FOR_PICKUP'|'REVERSE_PICK_PENDING';rowVersion:number;generation:number;assignee:string|null};
+export type PickLine={orderLineId:string;itemId:string;quantity:number;picked:boolean;reversePicked:boolean;sku:string};
+export type PickProgress={work:Omit<PickingQueueRow,'orderId'>;lines:PickLine[];incidentOpen:boolean};
+export type PickCommand={kind:'assign';recipientId:string}|{kind:'start'}|{kind:'pick';lineId:string;quantity:number}|{kind:'ready'};
+export type PickReceipt={orderId:string;warehouseId:string;status:PickingQueueRow['status'];rowVersion:number};
 export type ManualLine={offerId:string;quantity:number;expectedOfferVersion:number};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
@@ -676,6 +680,43 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       if(!isUuid(warehouse))throw new IamFailure('invalid');
       const rows=parsedList(await json(await request(domainPath(t,'sales/orders').slice(0,-'/orders'.length)+'/warehouses/'+warehouse+'/picking/queue?'+pageQuery(page),'GET',200)),pickingRow,x=>x.orderId);
       if(rows.length>20)throw new IamFailure('invalid-response');return rows;
+    },
+    async pickingProgress(t:string,warehouse:string,id:string):Promise<PickProgress>{
+      if(!isUuid(warehouse)||!isUuid(id))throw new IamFailure('invalid');
+      const path=domainPath(t,'sales/orders').slice(0,-'/orders'.length)+'/warehouses/'+warehouse+'/orders/'+id+'/picking';
+      const v=await json(await request(path,'GET',200));
+      if(!isObject(v)||!isObject(v.work)||!(v.incident===null||isObject(v.incident)))throw new IamFailure('invalid-response');
+      const work=pickingRow({...v.work,orderId:id});if(!work)throw new IamFailure('invalid-response');
+      const lines=parsedList(v.lines,x=>{
+        if(!isObject(x)||!isUuid(x.orderLineId)||!isUuid(x.itemId)||!integer(x.quantity)||x.quantity<1||x.quantity>1000||typeof x.picked!=='boolean'||typeof x.reversePicked!=='boolean'||typeof x.sku!=='string'||!x.sku.trim())return null;
+        return {orderLineId:x.orderLineId,itemId:x.itemId,quantity:x.quantity,picked:x.picked,reversePicked:x.reversePicked,sku:x.sku};
+      },l=>l.orderLineId);
+      if(!lines.length||lines.length>100)throw new IamFailure('invalid-response');
+      return {work:{status:work.status,rowVersion:work.rowVersion,generation:work.generation,assignee:work.assignee},lines,incidentOpen:v.incident!==null};
+    },
+    async changePicking(t:string,warehouse:string,id:string,old:PickProgress,command:PickCommand,key:string):Promise<PickReceipt>{
+      if(!isUuid(warehouse)||!isUuid(id)||!integer(old.work.rowVersion)||old.incidentOpen||old.lines.some(l=>l.reversePicked))throw new IamFailure('invalid');
+      validateKey(key);
+      let suffix:string,method:'POST'|'PUT'='POST',body:Record<string,unknown>={expectedVersion:old.work.rowVersion,requestKey:key};
+      let target:PickingQueueRow['status']=old.work.status;
+      if(command.kind==='assign'){
+        if(!isUuid(command.recipientId)||old.work.assignee!==null||old.work.status!=='CONFIRMED')throw new IamFailure('invalid');
+        suffix='assignee';method='PUT';body={...body,recipientId:command.recipientId};
+      }else if(command.kind==='start'){
+        if(old.work.status!=='CONFIRMED'||!old.work.assignee)throw new IamFailure('invalid');suffix='start';target='PREPARING';
+      }else if(command.kind==='pick'){
+        const line=old.lines.find(l=>l.orderLineId===command.lineId);
+        if(old.work.status!=='PREPARING'||!old.work.assignee||!line||line.picked||command.quantity!==line.quantity)throw new IamFailure('invalid');
+        suffix='lines/'+line.orderLineId+'/confirm';body={...body,quantity:command.quantity};
+      }else{
+        if(old.work.status!=='PREPARING'||!old.work.assignee||!old.lines.every(l=>l.picked))throw new IamFailure('invalid');suffix='ready';target='READY_FOR_PICKUP';
+      }
+      const path=domainPath(t,'sales/orders').slice(0,-'/orders'.length)+'/warehouses/'+warehouse+'/orders/'+id+'/picking/'+suffix;
+      return exclusive(async()=>{
+        const v=await json(await post(path,200,body,undefined,method),true);
+        if(!isObject(v)||v.orderId!==id||v.warehouseId!==warehouse||v.status!==target||v.rowVersion!==old.work.rowVersion+1)throw new IamFailure('unknown-outcome');
+        return {orderId:id,warehouseId:warehouse,status:target,rowVersion:old.work.rowVersion+1};
+      });
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
       if(!isUuid(tenantId))throw new IamFailure('invalid');

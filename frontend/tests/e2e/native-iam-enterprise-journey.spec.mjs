@@ -281,6 +281,38 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(released.status).toBe(200);
     expect(released.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===0&&r.available===10)).toBe(true);
     expect((await call(owner,'tenants/'+tenant+'/sales/orders/'+orderId)).body.order.status).toBe('CANCELLED');
+    // A second order proves physical picking without using the cancelled order.
+    await button(manual,'Загрузить клиентов и товары').click();
+    await button(manual,'Browser Customer Updated LLP').click();
+    await button(manual,'BROWSER-SKU-1').click();
+    await orderForm.getByLabel('Количество заказа').fill('2');
+    await button(orderForm,'Создать ручной заказ').click();
+    await expect(orderCard).toContainText('PLACED');
+    const secondOrder=await orderCard.getByRole('heading',{level:4}).innerText();
+    expect(secondOrder).not.toBe(orderId);
+    await button(sales,'Загрузить склады заказа').click();
+    await button(sales,'Подтвердить заказ на Browser Warehouse').click();
+    await expect(orderCard).toContainText('CONFIRMED');
+    await button(sales,'Загрузить склады заказа').click();
+    await button(sales,'Очередь комплектации Browser Warehouse').click();
+    await button(sales,'Открыть комплектацию '+secondOrder).click();
+    const picking=sales.getByRole('region',{name:'Физическая комплектация'});
+    await expect(picking).toContainText('CONFIRMED');
+    await button(picking,'Назначить себя комплектовщиком').click();
+    await expect(picking).toContainText(ownerId);
+    await button(picking,'Начать комплектацию').click();
+    await expect(picking).toContainText('PREPARING');
+    const pickForm=picking.getByRole('form',{name:'Подбор BROWSER-SKU-1'});
+    await pickForm.getByLabel('Фактически подобрано').fill('2');
+    await button(pickForm,'Подтвердить физический подбор').click();
+    await expect(picking).toContainText('2 · Подобрано');
+    await button(picking,'Готов к выдаче').click();
+    await expect(orderCard).toContainText('READY_FOR_PICKUP');
+    await expect(reservations).toContainText('· 2 · ACTIVE ·');
+    const readyStock=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(readyStock.status).toBe(200);
+    expect(readyStock.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
+    // Physical readiness does not consume stock or complete the order.
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();

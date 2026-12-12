@@ -296,3 +296,22 @@ test('picking queue is warehouse-scoped and rejects terminal orders',async()=>{
  assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/sales/warehouses/'+org+'/picking/queue?page=0&size=20');
  await assert.rejects(client.pickingQueue(id,org),{kind:'invalid-response'});
 });
+
+test('picking progress and versioned commands use exact warehouse, quantity and generation',async()=>{
+ const line={orderLineId:org,itemId:id,quantity:2,picked:false,reversePicked:false,sku:'SKU-1'};
+ const work={generation:0,assignee:id,rowVersion:2,status:'PREPARING'};
+ const {client,calls}=fixture([json({work,lines:[line],incident:null}),csrf(),json({orderId:org,warehouseId:id,status:'PREPARING',rowVersion:3})]);
+ const p=await client.pickingProgress(id,id,org);
+ await assert.rejects(client.changePicking(id,id,org,p,{kind:'pick',lineId:org,quantity:1},'stable-key'),{kind:'invalid'});
+ await assert.rejects(client.changePicking(id,id,org,p,{kind:'ready'},'stable-key'),{kind:'invalid'});
+ assert.equal((await client.changePicking(id,id,org,p,{kind:'pick',lineId:org,quantity:2},'stable-key')).rowVersion,3);
+ assert.equal(calls[2].path,'/rm/api/v1/tenants/'+id+'/sales/warehouses/'+id+'/orders/'+org+'/picking/lines/'+org+'/confirm');
+ assert.deepEqual(JSON.parse(calls[2].init.body),{expectedVersion:2,requestKey:'stable-key',quantity:2});
+});
+test('picking incident fences commands and reverse picked lines',async()=>{
+ const work={generation:1,assignee:id,rowVersion:3,status:'PREPARING'};
+ const line={orderLineId:org,itemId:id,quantity:2,picked:true,reversePicked:false,sku:'SKU'};
+ const {client}=fixture([json({work,lines:[line],incident:{id:org}})]);
+ const p=await client.pickingProgress(id,id,org);assert.equal(p.incidentOpen,true);
+ await assert.rejects(client.changePicking(id,id,org,p,{kind:'ready'},'stable-key'),{kind:'invalid'});
+});

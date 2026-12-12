@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, Reservation, PickingQueueRow, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'|'createManualOrder'|'orderReservations'|'changeOrder'|'pickingQueue'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, Reservation, PickingQueueRow, PickProgress, PickCommand, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'|'createManualOrder'|'orderReservations'|'changeOrder'|'pickingQueue'|'pickingProgress'|'changePicking'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -25,7 +25,7 @@ type InventoryView=Readonly<{kind:'inventory';permissions:readonly string[];list
 type ManualContact=Readonly<{id:string;name:string|null;rowVersion:number}>;
 type ManualSelector=Readonly<{customers:ReadPage<CustomerSummary>;products:ReadPage<CatalogItem>;customerId:string|null;itemId:string|null;contacts:ReadPage<ManualContact>|null;offers:ReadPage<StoreOffer>|null}>;
 type SalesWarehouse=Readonly<{rows:ReadPage<Warehouse>;eligible:readonly string[]}>;
-type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;confirmed:boolean}>;
+type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;picking:Readonly<{orderId:string;warehouseId:string;actorId:string;progress:PickProgress}>|null;confirmed:boolean}>;
 type BusinessView=CrmView|TaskView|CatalogView|InventoryView|SalesView;
 export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
@@ -237,7 +237,13 @@ export function createSessionCoordinator(api:SessionApi) {
     const events=detail?await api.orderEvents(t,detail.order.id,eventPage):[];if(k!==epoch)return null;
     if(reservationRead&&!a.permissions.includes('INVENTORY_STOCK_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
     const reservations=detail&&reservationRead?await allReservations(t,k,detail.order.id):null;if(k!==epoch)return null;
-    return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage,manual:null,warehouses:null,reservations:reservations&&Object.freeze(reservations.map(r=>Object.freeze({...r}))),queue:null,queueWarehouse:null,queuePage:0,confirmed});
+    return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage,manual:null,warehouses:null,reservations:reservations&&Object.freeze(reservations.map(r=>Object.freeze({...r}))),queue:null,queueWarehouse:null,queuePage:0,picking:null,confirmed});
+  }
+  function freezePicking(progress:PickProgress):PickProgress{
+    return Object.freeze({work:Object.freeze({...progress.work}),lines:progress.lines.map(l=>Object.freeze({...l})),incidentOpen:progress.incidentOpen});
+  }
+  function samePicking(a:PickProgress,b:PickProgress):boolean{
+    return a.work.rowVersion===b.work.rowVersion&&a.work.status===b.work.status&&a.work.generation===b.work.generation&&a.work.assignee===b.work.assignee&&a.incidentOpen===b.incidentOpen&&a.lines.length===b.lines.length&&a.lines.every(l=>b.lines.some(x=>x.orderLineId===l.orderLineId&&x.itemId===l.itemId&&x.quantity===l.quantity&&x.sku===l.sku&&x.picked===l.picked&&x.reversePicked===l.reversePicked));
   }
   async function guardedWrite<T>(tenantId:string,work:()=>Promise<T>):Promise<T>{
     if(businessUnknown.has(tenantId))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
@@ -764,7 +770,8 @@ export function createSessionCoordinator(api:SessionApi) {
         if(!freshCustomer.items.some(c=>c.id===customer&&c.status==='ACTIVE')||!freshContacts.items.some(c=>c.id===contact.id&&c.status==='ACTIVE'&&!!c.email?.trim()&&c.rowVersion===contact.rowVersion)||freshItem.item.kind!=='PRODUCT'||freshItem.item.state!=='PUBLISHED'||freshOffer.state!=='PUBLISHED'||freshOffer.currency!=='KZT'||freshOffer.rowVersion!==offer.rowVersion||freshOffer.unitPrice!==offer.unitPrice||!storefronts.some(s=>s.state==='PUBLISHED'))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
         const id=await guardedWrite(t,()=>api.createManualOrder(t,customer,contact.id,contact.rowVersion,{offerId:offer.id,quantity,expectedOfferVersion:offer.rowVersion},key));if(k!==epoch){businessUnknown.add(t);return null;}
         try{const v=await readSales(t,k,a,0,undefined,id,0,true);
-          if(!v?.detail||v.detail.order.status!=='PLACED'||v.detail.lines.length!==1||v.detail.lines[0].offerId!==offer.id||v.detail.lines[0].catalogItemId!==item||v.detail.lines[0].quantity!==quantity||v.detail.lines[0].unitPriceSnapshot!==offer.unitPrice||v.detail.lines[0].currency!=='KZT')uncertain(t);
+          const line=v?.detail?.lines[0];
+          if(!v?.detail||!line||v.detail.order.status!=='PLACED'||v.detail.lines.length!==1||line.offerId!==offer.id||line.catalogItemId!==item||line.quantity!==quantity||line.unitPriceSnapshot!==offer.unitPrice||line.currency!=='KZT')uncertain(t);
           return v;
         }catch{uncertain(t);}
       });
@@ -799,6 +806,39 @@ export function createSessionCoordinator(api:SessionApi) {
           if(action==='confirm'&&(count!==fresh.lines.length||rows.length!==fresh.lines.length||fresh.lines.some(l=>rows.filter(r=>r.orderLineId===l.id&&r.itemId===l.catalogItemId&&r.quantity===l.quantity&&r.locationId===warehouse&&r.state==='ACTIVE').length!==1)))uncertain(t);
           if(action==='cancel'&&(count!==before.length||rows.length!==before.length||before.some(b=>!rows.some(r=>r.id===b.id&&r.orderLineId===b.orderLineId&&r.itemId===b.itemId&&r.locationId===b.locationId&&r.quantity===b.quantity&&r.state==='RELEASED'))))uncertain(t);
           return v;
+        }catch{uncertain(t);}
+      });
+    },
+    async loadPicking(id:string){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||!p.warehouses||!p.queueWarehouse||!p.queue?.some(q=>q.orderId===id))return;
+      const warehouse=p.queueWarehouse,page=p.warehouses.rows.page;
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        const wh=await salesWarehouses(t,k,a,page);if(k!==epoch||!wh)return null;
+        if(!wh.eligible.includes(warehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(k!==epoch)return null;
+        const progress=await api.pickingProgress(t,warehouse,id);if(k!==epoch)return null;
+        const base=await readSales(t,k,a,0,undefined,id,0,false,true);if(k!==epoch||!base?.detail)return null;
+        if(base.detail.order.rowVersion!==progress.work.rowVersion||base.detail.order.status!==progress.work.status||base.detail.lines.length!==progress.lines.length||!base.detail.lines.every(l=>progress.lines.some(x=>x.orderLineId===l.id&&x.itemId===l.catalogItemId&&x.quantity===l.quantity)))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        return Object.freeze({...base,warehouses:wh,picking:Object.freeze({orderId:id,warehouseId:warehouse,actorId:actor,progress:freezePicking(progress)})});
+      });
+    },
+    async pickingCommand(command:PickCommand){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||!p.picking||!p.warehouses||businessUnknown.has(e.tenantId))return;
+      const old=p.picking,warehouse=old.warehouseId,page=p.warehouses.rows.page,key=crypto.randomUUID();
+      if(command.kind==='assign'&&command.recipientId!==old.actorId||command.kind!=='assign'&&old.progress.work.assignee!==old.actorId)return;
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        const required=command.kind==='assign'?['SALES_ORDER_CANCEL','INVENTORY_RELEASE','SALES_ORDER_CONFIRM','INVENTORY_STOCK_READ']:['SALES_ORDER_CONFIRM','INVENTORY_STOCK_READ'];
+        if(!required.every(x=>a.permissions.includes(x)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const wh=await salesWarehouses(t,k,a,page);if(k!==epoch||!wh)return null;
+        if(!wh.eligible.includes(warehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(k!==epoch)return null;
+        const fresh=await api.pickingProgress(t,warehouse,old.orderId);if(k!==epoch)return null;
+        if(actor!==old.actorId||!samePicking(old.progress,fresh))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.changePicking(t,warehouse,old.orderId,fresh,command,key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{
+          const progress=await api.pickingProgress(t,warehouse,old.orderId);if(k!==epoch)uncertain(t);
+          const base=await readSales(t,k,a,0,undefined,old.orderId,0,true,true);if(!base?.detail||!base.reservations||progress.work.status!==saved.status||progress.work.rowVersion!==saved.rowVersion||progress.work.generation!==fresh.work.generation||progress.work.assignee!==actor||base.detail.order.rowVersion!==saved.rowVersion||base.detail.order.status!==saved.status||progress.incidentOpen||progress.lines.length!==fresh.lines.length||!fresh.lines.every(l=>progress.lines.some(x=>x.orderLineId===l.orderLineId&&x.itemId===l.itemId&&x.quantity===l.quantity&&x.sku===l.sku&&x.reversePicked===l.reversePicked&&x.picked===(command.kind==='pick'&&command.lineId===l.orderLineId?true:l.picked)))||base.reservations.length!==progress.lines.length||!progress.lines.every(l=>base.reservations!.filter(r=>r.orderLineId===l.orderLineId&&r.itemId===l.itemId&&r.quantity===l.quantity&&r.locationId===warehouse&&r.state==='ACTIVE').length===1))uncertain(t);
+          return Object.freeze({...base!,warehouses:wh,picking:Object.freeze({orderId:old.orderId,warehouseId:warehouse,actorId:actor,progress:freezePicking(progress)})});
         }catch{uncertain(t);}
       });
     },
