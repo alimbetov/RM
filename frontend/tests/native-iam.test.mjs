@@ -215,3 +215,37 @@ test('contract create binds customer and asOf',async()=>{
  await client.createContract(id,id,'C-1','2027-01-01',null,'2026-12-12');
  assert.deepEqual(JSON.parse(calls[1].init.body),{customerId:id,code:'C-1',startsOn:'2027-01-01',endsOn:null,asOf:'2026-12-12'});
 });
+
+test('catalog publication and source translation retain version and locale',async()=>{
+ const {client,calls}=fixture([csrf(),json({...skuFixture,rowVersion:1}),csrf(),json({...skuFixture,rowVersion:2,state:'PUBLISHED'})]);
+ const renamed=await client.changeCatalog(id,skuFixture,{kind:'source-name',name:'Updated'});
+ await client.changeCatalog(id,renamed,{kind:'publish'});
+ assert.deepEqual(JSON.parse(calls[1].init.body),{locale:'ru',name:'Updated',expectedVersion:0});
+ assert.equal(calls[3].path,'/rm/api/v1/tenants/'+id+'/catalog/items/'+org+'/publish');
+});
+test('catalog group assignment has independent revision',async()=>{
+ const detail={item:skuFixture,sourceName:'Fixture',effectivePrice:null,groupAssignment:null};
+ const group={id,kind:'PRODUCT',code:'GROUP',label:'Group',revision:1,parentId:null};
+ const {client,calls}=fixture([csrf(),json({itemId:org,groupId:id,revision:1})]);
+ await client.assignCatalogGroup(id,detail,group);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{groupId:id,expectedRevision:0});
+});
+test('QR issue/revoke/reissue uses generation and respective version',async()=>{
+ const offer={tenantId:id,id:org,catalogItemId:id,title:'Fixture',unitPrice:12,currency:'KZT',state:'PUBLISHED',rowVersion:4};
+ const first={offerId:org,publicRef:'A'.repeat(32),generation:1,state:'ACTIVE',rowVersion:0,issuedAt:taskFixture.dueAt};
+ const revoked={...first,state:'REVOKED',rowVersion:1};
+ const second={...first,publicRef:'B'.repeat(32),generation:2};
+ const {client,calls}=fixture([csrf(),json(first),csrf(),json(revoked),csrf(),json(second)]);
+ await client.changeOfferQr(id,offer,null,'issue','stable-key');
+ await client.changeOfferQr(id,offer,first,'revoke','revoke-key');
+ await client.changeOfferQr(id,offer,revoked,'reissue','reissue-key');
+ assert.deepEqual(JSON.parse(calls[3].init.body),{expectedVersion:0,expectedGeneration:1,requestKey:'revoke-key'});
+ assert.deepEqual(JSON.parse(calls[5].init.body),{expectedVersion:4,expectedGeneration:1,requestKey:'reissue-key'});
+});
+test('contract terminal transition and renew enforce owner semantics',async()=>{
+ const row={id:org,tenantId:id,customerId:id,contractCode:'C-1',startsOn:'2027-01-01',endsOn:'2027-02-01',status:'ACTIVE',expiryIndicator:'VALID',rowVersion:1};
+ const {client,calls}=fixture([csrf(),json({...row,endsOn:'2027-03-01',rowVersion:2})]);
+ await assert.rejects(client.changeContract(id,row,'2027-01-01',{kind:'status',status:'DRAFT'}),{kind:'invalid'});
+ await client.changeContract(id,row,'2027-01-01',{kind:'renew',extendedEnd:'2027-03-01'});
+ assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/crm/contracts/'+org+'/renew');
+});

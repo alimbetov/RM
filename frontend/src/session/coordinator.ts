@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, KatoRegion, ContractRow, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -19,7 +19,8 @@ function freezePage<T extends object>(p:IamPage<T>):ReadPage<T>{return Object.fr
 type WarehouseView=Readonly<{locations:ReadPage<Warehouse>;members:ReadPage<MemberPage['items'][number]>;warehouseId:string|null;staff:ReadPage<WarehouseScope>|null;userId:string|null;scopes:ReadPage<WarehouseScope>|null;confirmed:boolean}>;
 type CrmView=Readonly<{kind:'crm';permissions:readonly string[];list:ReadPage<CustomerSummary>;filter:Readonly<CustomerFilter>;detail:Readonly<Company>|null;history:readonly Readonly<HistoryRow>[];contacts:ReadPage<ContactRow>|null;interactions:ReadPage<Interaction>|null;followupId:string|null;regions:readonly Readonly<KatoRegion>[];contracts:ReadPage<ContractRow>|null;contractAsOf:string|null;confirmed:boolean}>;
 type TaskView=Readonly<{kind:'tasks';permissions:readonly string[];items:readonly Readonly<NativeTask>[];offset:number;filter:TaskState|undefined;detail:Readonly<NativeTask>|null;userId:string|null;manager:boolean;history:readonly Readonly<HistoryRow>[];link:Readonly<TaskLink>|null;recipients:readonly string[];recipientPage:number;recipientPages:number;queue:boolean;nextAfterId:string|null;linkUnavailable:boolean;confirmed:boolean}>;
-type CatalogView=Readonly<{kind:'catalog';permissions:readonly string[];list:ReadPage<CatalogItem>;filter:Readonly<CatalogFilter>;detail:Readonly<CatalogDetails>|null;prices:ReadPage<CatalogPrice>|null;groups:ReadPage<CatalogGroup>|null;groupKind:CatalogKind;asOf:string;confirmed:boolean}>;
+type StoreView=Readonly<{store:Readonly<Storefront>|null;offers:ReadPage<StoreOffer>;offer:Readonly<StoreOffer>|null;qr:Readonly<OfferQr>|null}>;
+type CatalogView=Readonly<{kind:'catalog';permissions:readonly string[];list:ReadPage<CatalogItem>;filter:Readonly<CatalogFilter>;detail:Readonly<CatalogDetails>|null;prices:ReadPage<CatalogPrice>|null;groups:ReadPage<CatalogGroup>|null;groupKind:CatalogKind;asOf:string;history:readonly Readonly<CatalogEvent>[];store:StoreView|null;confirmed:boolean}>;
 type BusinessView=CrmView|TaskView|CatalogView;
 export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
@@ -120,7 +121,7 @@ export function createSessionCoordinator(api:SessionApi) {
       const latest=await api.myAccess(expected.tenantId);if(token!==epoch)return;
       const after=await api.tenants();if(token!==epoch)return;
       const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced);
-      if(!current||!latest.permissions.includes(permission)||(view.kind==='crm'&&(view.detail?.type==='PERSON'||view.contacts!==null)&&!latest.permissions.includes('CRM_PII_READ'))||(view.kind==='tasks'&&view.manager&&!latest.permissions.includes('TASK_MANAGE')))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      if(!current||!latest.permissions.includes(permission)||(view.kind==='crm'&&(view.detail?.type==='PERSON'||view.contacts!==null)&&!latest.permissions.includes('CRM_PII_READ'))||(view.kind==='tasks'&&view.manager&&!latest.permissions.includes('TASK_MANAGE'))||(view.kind==='catalog'&&view.store!==null&&!latest.permissions.includes('STOREFRONT_OFFER_MANAGE')))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
       publish('selected',after,current,null,null,emptyAdmin,null,null,null,Object.freeze({...view,permissions:Object.freeze([...latest.permissions])}));
     });
   }
@@ -162,13 +163,20 @@ export function createSessionCoordinator(api:SessionApi) {
     }
     return Object.freeze({kind:'tasks',permissions:Object.freeze([...access.permissions]),items:Object.freeze(items.map(t=>Object.freeze({...t}))),offset,filter,detail:detail&&Object.freeze({...detail}),userId,manager,history:Object.freeze(history.map(h=>Object.freeze({...h}))),link:link&&Object.freeze({...link}),recipients:Object.freeze(recipients),recipientPage:recipientPage??0,recipientPages,queue,nextAfterId:queuePage?.nextAfterId??null,linkUnavailable,confirmed});
   }
-  async function readCatalog(t:string,k:number,a:EffectiveAccess,page=0,filter:CatalogFilter={},id:string|null=null,groupKind:CatalogKind='PRODUCT',groupPage:number|null=null,pricePage=0,confirmed=false):Promise<CatalogView|null>{
+  async function readCatalog(t:string,k:number,a:EffectiveAccess,page=0,filter:CatalogFilter={},id:string|null=null,groupKind:CatalogKind='PRODUCT',groupPage:number|null=null,pricePage=0,confirmed=false,storePage:number|null=null,offerId:string|null=null):Promise<CatalogView|null>{
     const list=await api.catalog(t,page,filter);if(k!==epoch)return null;
     const asOf=new Date().toISOString();
     const detail=id?await api.catalogDetail(t,id,asOf):null;if(k!==epoch)return null;
     const prices=detail?await api.catalogPrices(t,detail.item.id,pricePage):null;if(k!==epoch)return null;
     const groups=groupPage!==null?await api.catalogGroups(t,groupKind,groupPage):null;if(k!==epoch)return null;
-    return Object.freeze({kind:'catalog',permissions:Object.freeze([...a.permissions]),list:freezePage(list),filter:Object.freeze({...filter}),detail:detail&&Object.freeze({...detail,item:Object.freeze({...detail.item}),effectivePrice:detail.effectivePrice&&Object.freeze({...detail.effectivePrice}),groupAssignment:detail.groupAssignment&&Object.freeze({...detail.groupAssignment})}),prices:prices&&freezePage(prices),groups:groups&&freezePage(groups),groupKind,asOf,confirmed});
+    const history=detail?await api.catalogHistory(t,detail.item.id):[];if(k!==epoch)return null;
+    let store:StoreView|null=null;
+    if(detail&&storePage!==null){if(!a.permissions.includes('STOREFRONT_OFFER_MANAGE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      const fronts=await api.storefronts(t);if(k!==epoch)return null;const offers=await api.storeOffers(t,detail.item.id,storePage);if(k!==epoch)return null;
+      const offer=offerId?await api.storeOffer(t,detail.item.id,offerId):null;if(k!==epoch)return null;
+      const qr=offer?await api.offerQrStatus(t,offer.id):null;if(k!==epoch)return null;
+      store=Object.freeze({store:fronts[0]?Object.freeze({...fronts[0]}):null,offers:freezePage(offers),offer:offer&&Object.freeze({...offer}),qr:qr&&Object.freeze({...qr})});}
+    return Object.freeze({kind:'catalog',permissions:Object.freeze([...a.permissions]),list:freezePage(list),filter:Object.freeze({...filter}),detail:detail&&Object.freeze({...detail,item:Object.freeze({...detail.item}),effectivePrice:detail.effectivePrice&&Object.freeze({...detail.effectivePrice}),groupAssignment:detail.groupAssignment&&Object.freeze({...detail.groupAssignment})}),prices:prices&&freezePage(prices),groups:groups&&freezePage(groups),groupKind,asOf,history:Object.freeze(history.map(h=>Object.freeze({...h}))),store,confirmed});
   }
   async function guardedWrite<T>(tenantId:string,work:()=>Promise<T>):Promise<T>{
     if(businessUnknown.has(tenantId))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
@@ -570,6 +578,74 @@ export function createSessionCoordinator(api:SessionApi) {
           let found=false;
           for(let n=0;n<100;n++){const rows=await api.catalogPrices(t,old.id,n);if(k!==epoch)uncertain(t);if(rows.items.some(r=>r.currency===currency&&r.amount===Number(amount)&&Date.parse(r.validFrom)===Date.parse(validFrom))){found=true;break;}if(n+1>=rows.totalPages)break;}
           if(!found)uncertain(t);return v;
+        }catch{uncertain(t);}
+      });
+    },
+    async changeCatalog(change:CatalogChange){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='catalog'||!p.detail||businessUnknown.has(e.tenantId))return;
+      const old=p.detail.item;
+      await scopedBusiness(e,'CATALOG_READ',async(t,k,a)=>{
+        const perm=change.kind==='publish'||change.kind==='archive'?'CATALOG_PUBLISH':'CATALOG_WRITE';
+        if(!a.permissions.includes(perm))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.catalogDetail(t,old.id,new Date().toISOString());if(k!==epoch)return null;
+        if(fresh.item.rowVersion!==old.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        if(change.kind==='publish'&&(!fresh.effectivePrice||!fresh.sourceName.trim()))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.changeCatalog(t,old,change));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readCatalog(t,k,a,0,{},old.id,old.kind,null,0,true);if(!v?.detail||v.detail.item.rowVersion!==saved.rowVersion||v.detail.item.state!==saved.state||change.kind==='source-name'&&v.detail.sourceName!==change.name.trim()||change.kind==='model'&&v.detail.item.modelCode!==change.modelCode)uncertain(t);return v;}catch{uncertain(t);}
+      });
+    },
+    async assignCatalogGroup(id:string){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='catalog'||!p.detail||!p.groups||businessUnknown.has(e.tenantId))return;
+      const old=p.detail,group=p.groups.items.find(g=>g.id===id&&g.kind===old.item.kind);if(!group)return;
+      await scopedBusiness(e,'CATALOG_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CATALOG_WRITE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.catalogDetail(t,old.item.id,new Date().toISOString());if(k!==epoch)return null;
+        const groups=await api.catalogGroups(t,group.kind,p.groups!.page);if(k!==epoch)return null;
+        if(fresh.item.rowVersion!==old.item.rowVersion||(fresh.groupAssignment?.revision??0)!==(old.groupAssignment?.revision??0)||!groups.items.some(g=>g.id===group.id&&g.revision===group.revision))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.assignCatalogGroup(t,old,group));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readCatalog(t,k,a,p.list.page,p.filter,old.item.id,group.kind,p.groups!.page,0,true);if(v?.detail?.groupAssignment?.revision!==saved.revision||v.detail.groupAssignment.groupId!==saved.groupId)uncertain(t);return v;}catch{uncertain(t);}
+      });
+    },
+    async loadStore(page=0,offerId:string|null=null){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='catalog'||!p.detail)return;
+      if(offerId&&!(p.store?.offer?.id===offerId||p.store?.offers.items.some(o=>o.id===offerId)))return;
+      await scopedBusiness(e,'CATALOG_READ',(t,k,a)=>readCatalog(t,k,a,p.list.page,p.filter,p.detail!.item.id,p.groupKind,null,0,false,page,offerId));
+    },
+    async storeCommand(command:{kind:'create-store';slug:string}|{kind:'store-state';publish:boolean}|{kind:'create-offer';title:string;amount:string}|{kind:'offer-state';action:'publish'|'pause'|'hide'}|{kind:'qr';action:'issue'|'revoke'|'reissue'}){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='catalog'||!p.detail||!p.store||businessUnknown.has(e.tenantId))return;
+      const item=p.detail.item,previous=p.store,key=crypto.randomUUID();
+      await scopedBusiness(e,'CATALOG_READ',async(t,k,a)=>{
+        const deny=()=>Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const conflict=()=>Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        if(!a.permissions.includes('STOREFRONT_OFFER_MANAGE')|| (command.kind==='store-state'||command.kind==='offer-state'&&command.action==='publish')&&!a.permissions.includes('STOREFRONT_OFFER_PUBLISH'))throw deny();
+        const freshItem=await api.catalogDetail(t,item.id,new Date().toISOString());if(k!==epoch)return null;
+        const fronts=await api.storefronts(t);if(k!==epoch)return null;const front=fronts[0]??null;
+        if(front?.id!==previous.store?.id||front?.rowVersion!==previous.store?.rowVersion||freshItem.item.rowVersion!==item.rowVersion)throw conflict();
+        let offer:StoreOffer|null=null,qr:OfferQr|null=null;
+        if(previous.offer){offer=await api.storeOffer(t,item.id,previous.offer.id);if(k!==epoch)return null;if(offer.rowVersion!==previous.offer.rowVersion)throw conflict();
+          qr=await api.offerQrStatus(t,offer.id);if(k!==epoch)return null;if(qr?.generation!==previous.qr?.generation||qr?.rowVersion!==previous.qr?.rowVersion||qr?.publicRef!==previous.qr?.publicRef)throw conflict();}
+        let savedStore:Storefront|null=null,savedOffer:StoreOffer|null=null,savedQr:OfferQr|null=null;
+        if(command.kind==='create-store'){if(front)throw conflict();savedStore=await guardedWrite(t,()=>api.createStorefront(t,command.slug));}
+        else if(command.kind==='store-state'){if(!front)throw conflict();savedStore=await guardedWrite(t,()=>api.changeStorefront(t,front,command.publish));}
+        else if(command.kind==='create-offer'){if(!front||item.state!=='PUBLISHED')throw conflict();savedOffer=await guardedWrite(t,()=>api.createStoreOffer(t,item.id,command.title,command.amount));}
+        else if(command.kind==='offer-state'){if(!offer||command.action==='publish'&&(front?.state!=='PUBLISHED'||item.state!=='PUBLISHED'))throw conflict();const current=offer;savedOffer=await guardedWrite(t,()=>api.changeStoreOffer(t,current,command.action));}
+        else{if(!offer||command.action!=='revoke'&&(front?.state!=='PUBLISHED'||item.state!=='PUBLISHED'))throw conflict();const current=offer;savedQr=await guardedWrite(t,()=>api.changeOfferQr(t,current,qr,command.action,key));}
+        if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readCatalog(t,k,a,p.list.page,p.filter,item.id,item.kind,null,0,true,0,savedOffer?.id??offer?.id??null);
+          if(!v?.store||savedStore&&(v.store.store?.id!==savedStore.id||v.store.store.rowVersion!==savedStore.rowVersion||v.store.store.state!==savedStore.state)||savedOffer&&(v.store.offer?.id!==savedOffer.id||v.store.offer.rowVersion!==savedOffer.rowVersion||v.store.offer.state!==savedOffer.state)||savedQr&&(v.store.qr?.publicRef!==savedQr.publicRef||v.store.qr.rowVersion!==savedQr.rowVersion||v.store.qr.state!==savedQr.state))uncertain(t);
+          return v;
+        }catch{uncertain(t);}
+      });
+    },
+    async changeContract(id:string,change:ContractChange){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='crm'||!p.detail||!p.contracts||!p.contractAsOf||businessUnknown.has(e.tenantId))return;
+      const c=p.detail,asOf=p.contractAsOf,old=p.contracts.items.find(r=>r.id===id);if(!old)return;
+      await scopedBusiness(e,'CRM_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CRM_WRITE')||c.type==='PERSON'&&!a.permissions.includes('CRM_PII_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.contract(t,c.id,id,asOf);if(k!==epoch)return null;if(fresh.rowVersion!==old.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.changeContract(t,old,asOf,change));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const row=await api.contract(t,c.id,id,asOf);if(k!==epoch||row.rowVersion!==saved.rowVersion||row.status!==saved.status||row.startsOn!==saved.startsOn||row.endsOn!==saved.endsOn)uncertain(t);
+          return await readCrm(t,k,a,p.list.page,p.filter,c.id,true,c.type,0,0,null,p.regions,p.contracts!.page,asOf);
         }catch{uncertain(t);}
       });
     },

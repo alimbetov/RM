@@ -76,7 +76,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(owner.getByText('Browser Worker · BROWSER_WORKER',{exact:true})).toBeVisible();
     await button(owner,'Открыть полномочия').click();
     const matrix=owner.getByRole('region',{name:'Матрица полномочий'});
-    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
+    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','CATALOG_PUBLISH','STOREFRONT_OFFER_MANAGE','STOREFRONT_OFFER_PUBLISH','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
       await matrix.getByRole('checkbox',{name:permission,exact:true}).check();
       await expect(matrix.getByRole('checkbox',{name:permission,exact:true})).toBeChecked();
     }
@@ -179,6 +179,38 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await group.getByLabel('Название группы').fill('Browser Group');
     await button(group,'Создать корневую группу').click();
     await expect(catalog.getByRole('region',{name:'Группы каталога'})).toContainText('BROWSER-GROUP · Browser Group · rev1');
+    await button(sku,'Назначить группу BROWSER-GROUP').click();
+    await expect(sku).not.toContainText('Группа: не назначена');
+    await button(sku,'Опубликовать SKU').click();
+    await expect(sku).toContainText('PUBLISHED · v2');
+    await button(sku,'Витрина и QR позиции').click();
+    const store=sku.getByRole('region',{name:'Управление витриной'});
+    await store.getByLabel('Slug',{exact:true}).fill('browser-store');
+    await button(store,'Создать витрину').click();
+    await expect(store).toContainText('browser-store · DRAFT · v0');
+    await button(store,'Опубликовать витрину').click();
+    await expect(store).toContainText('browser-store · PUBLISHED · v1');
+    const createOffer=store.getByRole('form',{name:'Создание предложения KZT'});
+    await createOffer.getByLabel('Название предложения').fill('Browser Offer');
+    await createOffer.getByLabel('Цена предложения KZT').fill('125.5');
+    await button(createOffer,'Создать предложение').click();
+    const offer=store.getByRole('region',{name:'Карточка предложения'});
+    await expect(offer).toContainText('DRAFT · 125.5 KZT · v0');
+    await button(offer,'Опубликовать предложение').click();
+    await expect(offer).toContainText('PUBLISHED · 125.5 KZT · v1');
+    const qr=offer.getByRole('region',{name:'Публичная QR-ссылка'});
+    await button(qr,'Выпустить QR reference').click();
+    await expect(qr).toContainText('ACTIVE · поколение 1');
+    const link=qr.getByRole('link',{name:'Открыть публичную проекцию (JSON)'});
+    const first=await link.getAttribute('href');
+    expect(first).toMatch(/\/api\/v1\/public\/storefront\/offers\/[A-Za-z0-9_-]{32}\?locale=ru$/);
+    await button(qr,'Отозвать QR reference').click();
+    await expect(qr).toContainText('REVOKED · поколение 1');
+    await expect(link).toHaveCount(0);
+    await button(qr,'Перевыпустить QR reference').click();
+    await expect(qr).toContainText('ACTIVE · поколение 2');
+    expect(await link.getAttribute('href')).not.toBe(first);
+    // Management acceptance only; separate public gate and anonymous projection remain unqualified.
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();

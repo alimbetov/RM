@@ -54,6 +54,13 @@ export type CatalogDraft={sku:string;kind:CatalogKind;locale:string;sourceName:s
 export type KatoRegion={code:string;nameRus:string;nameKaz:string;level:number};
 export type ContractRow={id:string;tenantId:string;customerId:string;contractCode:string;startsOn:string;endsOn:string|null;status:'DRAFT'|'ACTIVE'|'CLOSED'|'CANCELLED';expiryIndicator:string;rowVersion:number};
 export type TaskQueue={items:NativeTask[];nextAfterId:string|null};
+export type CatalogEvent={id:string;action:string;revision:number;occurredAt:string};
+export type CatalogChange={kind:'model';modelCode:string|null}|{kind:'source-name';name:string}|{kind:'publish'}|{kind:'archive'};
+export type Storefront={tenantId:string;id:string;slug:string;state:'DRAFT'|'PUBLISHED'|'PAUSED';rowVersion:number};
+export type StoreOffer={tenantId:string;id:string;catalogItemId:string;title:string;unitPrice:number;currency:string;state:'DRAFT'|'PUBLISHED'|'PAUSED'|'HIDDEN';rowVersion:number};
+export type OfferQr={offerId:string;publicRef:string;generation:number;state:'ACTIVE'|'REVOKED';rowVersion:number;issuedAt:string};
+export type ContractChange={kind:'status';status:ContractRow['status']}|{kind:'dates';startsOn:string;endsOn:string|null}|{kind:'renew';extendedEnd:string};
+export const contractTransitions=Object.freeze({DRAFT:['ACTIVE','CANCELLED'],ACTIVE:['CLOSED','CANCELLED'],CLOSED:[],CANCELLED:[]} as const);
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -152,6 +159,22 @@ function contractRow(x:unknown,t:string,c:string):ContractRow|null{
   if(!isObject(x)||x.tenantId!==t||x.customerId!==c||!isUuid(x.id)||typeof x.contractCode!=='string'||!calendarDate(x.startsOn)||!(x.endsOn===null||calendarDate(x.endsOn))||(x.status!=='DRAFT'&&x.status!=='ACTIVE'&&x.status!=='CLOSED'&&x.status!=='CANCELLED')||typeof x.expiryIndicator!=='string'||!integer(x.rowVersion))return null;
   return {tenantId:t,customerId:c,id:x.id,contractCode:x.contractCode,startsOn:x.startsOn,endsOn:x.endsOn,status:x.status,expiryIndicator:x.expiryIndicator,rowVersion:x.rowVersion};
 }
+function storefrontRow(x:unknown,t:string):Storefront|null{
+ if(!isObject(x)||x.tenantId!==t||!isUuid(x.id)||typeof x.slug!=='string'||! /^[a-z0-9][a-z0-9-]{2,99}$/.test(x.slug)||(x.state!=='DRAFT'&&x.state!=='PUBLISHED'&&x.state!=='PAUSED')||!integer(x.rowVersion))return null;
+ return {tenantId:t,id:x.id,slug:x.slug,state:x.state,rowVersion:x.rowVersion};
+}
+function offerRow(x:unknown,t:string,item:string):StoreOffer|null{
+ if(!isObject(x)||x.tenantId!==t||x.catalogItemId!==item||!isUuid(x.id)||typeof x.title!=='string'||typeof x.unitPrice!=='number'||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.currency!=='string'||! /^[A-Z]{3}$/.test(x.currency)||(x.state!=='DRAFT'&&x.state!=='PUBLISHED'&&x.state!=='PAUSED'&&x.state!=='HIDDEN')||!integer(x.rowVersion))return null;
+ return {tenantId:t,id:x.id,catalogItemId:item,title:x.title,unitPrice:x.unitPrice,currency:x.currency,state:x.state,rowVersion:x.rowVersion};
+}
+function qrRow(x:unknown,offerId:string):OfferQr|null{
+ if(!isObject(x)||x.offerId!==offerId||typeof x.publicRef!=='string'||! /^[A-Za-z0-9_-]{32}$/.test(x.publicRef)||!integer(x.generation)||x.generation<1||(x.state!=='ACTIVE'&&x.state!=='REVOKED')||!integer(x.rowVersion)||!dateTime(x.issuedAt))return null;
+ return {offerId,publicRef:x.publicRef,generation:x.generation,state:x.state,rowVersion:x.rowVersion,issuedAt:x.issuedAt};
+}
+export function publicOfferPath(location:URL,ref:string):string{
+ if(!/^[A-Za-z0-9_-]{32}$/.test(ref))throw new IamFailure('invalid');
+ return iamBase(location).slice(0,-4)+'public/storefront/offers/'+ref+'?locale=ru';
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -204,7 +227,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
     return 'page='+page+'&size=20';
   }
-  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'crm/contracts'|'tasks'|'catalog/items'|'catalog/groups',id?:string){
+  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'crm/contracts'|'tasks'|'catalog/items'|'catalog/groups'|'storefront'|'storefront/offers',id?:string){
     if(!isUuid(tenantId)||(id!==undefined&&!isUuid(id)))throw new IamFailure('invalid');
     return 'tenants/'+tenantId+'/'+domain+(id===undefined?'':'/'+id);
   }
@@ -447,6 +470,111 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       return exclusive(async()=>{
         const v=catalogItem(await json(await post(domainPath(t,'catalog/items',old.id)+'/prices',200,{amount:Number(amount),currency,validFrom,expectedVersion:old.rowVersion}),true),t,old.id);
         if(!v||v.state!==old.state||v.rowVersion!==old.rowVersion+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async catalogHistory(t:string,id:string):Promise<CatalogEvent[]>{
+      return parsedList(await json(await request(domainPath(t,'catalog/items',id)+'/history?limit=50','GET',200)),x=>{
+        if(!isObject(x)||!isUuid(x.id)||typeof x.action!=='string'||!integer(x.revision)||!dateTime(x.occurredAt))return null;
+        return {id:x.id,action:x.action,revision:x.revision,occurredAt:x.occurredAt};
+      },r=>r.id);
+    },
+    async changeCatalog(t:string,old:CatalogItem,change:CatalogChange):Promise<CatalogItem>{
+      if(old.tenantId!==t||!integer(old.rowVersion)||old.state==='ARCHIVED')throw new IamFailure('invalid');
+      let suffix:string,body:unknown,method:'PUT'|'POST'='PUT',target:CatalogState=old.state;
+      if(change.kind==='model'){
+        if(old.state!=='DRAFT'||change.modelCode!==null&&!catalogCode(change.modelCode))throw new IamFailure('invalid');
+        suffix='model';body={modelCode:change.modelCode,expectedVersion:old.rowVersion};
+      }else if(change.kind==='source-name'){
+        if(old.state!=='DRAFT'||!change.name.trim()||change.name.trim().length>240)throw new IamFailure('invalid');
+        suffix='translation';body={locale:old.sourceLocale,name:change.name.trim(),expectedVersion:old.rowVersion};
+      }else{
+        if(change.kind==='publish'&&old.state!=='DRAFT')throw new IamFailure('invalid');
+        suffix=change.kind;body={expectedVersion:old.rowVersion};method='POST';target=change.kind==='publish'?'PUBLISHED':'ARCHIVED';
+      }
+      return exclusive(async()=>{
+        const v=catalogItem(await json(await post(domainPath(t,'catalog/items',old.id)+'/'+suffix,200,body,undefined,method),true),t,old.id);
+        if(!v||v.state!==target||v.rowVersion!==old.rowVersion+1||change.kind==='model'&&v.modelCode!==change.modelCode)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async assignCatalogGroup(t:string,old:CatalogDetails,group:CatalogGroup):Promise<CatalogAssignment>{
+      if(old.item.tenantId!==t||old.item.state==='ARCHIVED'||group.kind!==old.item.kind||!isUuid(group.id))throw new IamFailure('invalid');
+      const revision=old.groupAssignment?.revision??0;
+      return exclusive(async()=>{
+        const v=await json(await post(domainPath(t,'catalog/groups')+'/items/'+old.item.id+'/assignment',200,{groupId:group.id,expectedRevision:revision},undefined,'PUT'),true);
+        if(!isObject(v)||v.itemId!==old.item.id||v.groupId!==group.id||v.revision!==revision+1)throw new IamFailure('unknown-outcome');
+        return {itemId:old.item.id,groupId:group.id,revision:revision+1};
+      });
+    },
+    async storefronts(t:string):Promise<Storefront[]>{
+      const rows=parsedList(await json(await request(domainPath(t,'storefront'),'GET',200)),x=>storefrontRow(x,t),x=>x.id);
+      if(rows.length>1)throw new IamFailure('invalid-response');return rows;
+    },
+    async createStorefront(t:string,slug:string):Promise<Storefront>{
+      if(!/^[a-z0-9][a-z0-9-]{2,99}$/.test(slug))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=storefrontRow(await json(await post(domainPath(t,'storefront'),201,{slug}),true),t);
+        if(!v||v.slug!==slug||v.state!=='DRAFT'||v.rowVersion!==0)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async changeStorefront(t:string,old:Storefront,publish:boolean):Promise<Storefront>{
+      if(old.tenantId!==t||old.state===(publish?'PUBLISHED':'PAUSED')||!publish&&old.state!=='PUBLISHED')throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=storefrontRow(await json(await post(domainPath(t,'storefront',old.id)+(publish?'/publish':'/pause'),200,{expectedVersion:old.rowVersion}),true),t);
+        if(!v||v.id!==old.id||v.state!==(publish?'PUBLISHED':'PAUSED')||v.rowVersion!==old.rowVersion+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async storeOffers(t:string,item:string,page=0):Promise<IamPage<StoreOffer>>{
+      if(!isUuid(item))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(t,'storefront/offers')+'?catalogItemId='+item+'&'+pageQuery(page),'GET',200)),page,x=>offerRow(x,t,item),x=>x.id);
+    },
+    async storeOffer(t:string,item:string,id:string):Promise<StoreOffer>{
+      const v=offerRow(await json(await request(domainPath(t,'storefront/offers',id),'GET',200)),t,item);
+      if(!v||v.id!==id)throw new IamFailure('invalid-response');return v;
+    },
+    async createStoreOffer(t:string,item:string,title:string,amount:string):Promise<StoreOffer>{
+      if(!isUuid(item)||!title.trim()||title.trim().length>240||!/^\d{1,10}(\.\d{1,4})?$/.test(amount)||Number(amount)<=0)throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=offerRow(await json(await post(domainPath(t,'storefront/offers'),201,{catalogItemId:item,title:title.trim(),amount:Number(amount),currency:'KZT'}),true),t,item);
+        if(!v||v.state!=='DRAFT'||v.rowVersion!==0||v.title!==title.trim()||v.unitPrice!==Number(amount)||v.currency!=='KZT')throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async changeStoreOffer(t:string,old:StoreOffer,action:'publish'|'pause'|'hide'):Promise<StoreOffer>{
+      const target=action==='publish'?'PUBLISHED':action==='pause'?'PAUSED':'HIDDEN';
+      if(old.tenantId!==t||old.state===target||action==='publish'&&old.currency!=='KZT'||action!=='publish'&&old.state==='DRAFT')throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=offerRow(await json(await post(domainPath(t,'storefront/offers',old.id)+'/'+action,200,{expectedVersion:old.rowVersion}),true),t,old.catalogItemId);
+        if(!v||v.id!==old.id||v.state!==target||v.rowVersion!==old.rowVersion+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async offerQrStatus(t:string,id:string):Promise<OfferQr|null>{
+      const rows=parsedList(await json(await request(domainPath(t,'storefront/offers',id)+'/qr/status','GET',200)),x=>qrRow(x,id),x=>x.publicRef);
+      if(rows.length>1)throw new IamFailure('invalid-response');return rows[0]??null;
+    },
+    async changeOfferQr(t:string,offer:StoreOffer,old:OfferQr|null,action:'issue'|'revoke'|'reissue',key:string):Promise<OfferQr>{
+      validateKey(key);
+      if(offer.tenantId!==t||old&&old.offerId!==offer.id||action==='issue'&&old!==null||action==='revoke'&&old?.state!=='ACTIVE'||action==='reissue'&&old?.state!=='REVOKED'||action!=='revoke'&&(offer.state!=='PUBLISHED'||offer.currency!=='KZT'))throw new IamFailure('invalid');
+      const body=action==='issue'?{expectedVersion:offer.rowVersion,requestKey:key}:{expectedVersion:action==='revoke'?old!.rowVersion:offer.rowVersion,expectedGeneration:old!.generation,requestKey:key};
+      return exclusive(async()=>{
+        const v=qrRow(await json(await post(domainPath(t,'storefront/offers',offer.id)+'/qr'+(action==='issue'?'':'/'+action),200,body),true),offer.id);
+        if(!v||v.generation!==(action==='issue'?1:action==='reissue'?old!.generation+1:old!.generation)||v.state!==(action==='revoke'?'REVOKED':'ACTIVE')||action==='revoke'&&(v.publicRef!==old!.publicRef||v.rowVersion!==old!.rowVersion+1)||action==='reissue'&&v.publicRef===old!.publicRef)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async changeContract(t:string,old:ContractRow,asOf:string,change:ContractChange):Promise<ContractRow>{
+      if(old.tenantId!==t||!calendarDate(asOf)||!integer(old.rowVersion)||old.status==='CLOSED'||old.status==='CANCELLED')throw new IamFailure('invalid');
+      let body:unknown,suffix:string,method:'POST'|'PUT'='PUT';
+      if(change.kind==='status'){
+        if(!(contractTransitions[old.status] as readonly string[]).includes(change.status))throw new IamFailure('invalid');
+        suffix='status';body={status:change.status,expectedVersion:old.rowVersion,asOf};
+      }else if(change.kind==='dates'){
+        if(!calendarDate(change.startsOn)||change.endsOn!==null&&(!calendarDate(change.endsOn)||change.endsOn<change.startsOn)||change.startsOn===old.startsOn&&change.endsOn===old.endsOn)throw new IamFailure('invalid');
+        suffix='dates';body={startsOn:change.startsOn,endsOn:change.endsOn,expectedVersion:old.rowVersion,asOf};
+      }else{
+        if(old.status!=='ACTIVE'||!old.endsOn||!calendarDate(change.extendedEnd)||change.extendedEnd<=old.endsOn)throw new IamFailure('invalid');
+        suffix='renew';method='POST';body={extendedEnd:change.extendedEnd,expectedVersion:old.rowVersion,asOf};
+      }
+      return exclusive(async()=>{
+        const v=contractRow(await json(await post(domainPath(t,'crm/contracts',old.id)+'/'+suffix,200,body,undefined,method),true),t,old.customerId);
+        if(!v||v.id!==old.id||v.rowVersion!==old.rowVersion+1||v.status!==(change.kind==='status'?change.status:old.status)||change.kind==='dates'&&(v.startsOn!==change.startsOn||v.endsOn!==change.endsOn)||change.kind==='renew'&&v.endsOn!==change.extendedEnd)throw new IamFailure('unknown-outcome');return v;
       });
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
