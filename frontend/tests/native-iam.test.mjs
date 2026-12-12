@@ -182,3 +182,36 @@ test('follow-up uses interaction owner endpoint and stable request key',async()=
  assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/crm/interactions/'+org+'/tasks');
  assert.equal((await client.taskLink(id,org)).interactionId,id);
 });
+
+const skuFixture={tenantId:id,id:org,sku:'SKU-1',modelCode:null,kind:'PRODUCT',sourceLocale:'ru',state:'DRAFT',rowVersion:0};
+test('catalog create and detail validate tenant and exact route',async()=>{
+ const d={sku:'SKU-1',kind:'PRODUCT',locale:'ru',sourceName:'Fixture',modelCode:null};
+ const {client,calls}=fixture([csrf(),json(skuFixture,201),json({item:skuFixture,sourceName:'Fixture',effectivePrice:null,groupAssignment:null}),json({item:{...skuFixture,tenantId:org},sourceName:'Fixture',effectivePrice:null,groupAssignment:null})]);
+ const saved=await client.createCatalog(id,d);assert.equal(saved.sku,'SKU-1');
+ assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/catalog/items');
+ assert.equal((await client.catalogDetail(id,org,taskFixture.dueAt)).sourceName,'Fixture');
+ await assert.rejects(client.catalogDetail(id,org,taskFixture.dueAt),{kind:'invalid-response'});
+});
+test('price writes use explicit version and reject unsafe decimal range',async()=>{
+ const {client,calls}=fixture([csrf(),json({...skuFixture,rowVersion:1})]);
+ await assert.rejects(client.addCatalogPrice(id,skuFixture,'999999999999999.9999','KZT',taskFixture.dueAt),{kind:'invalid'});
+ await client.addCatalogPrice(id,skuFixture,'12.3456','KZT',taskFixture.dueAt);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{amount:12.3456,currency:'KZT',validFrom:taskFixture.dueAt,expectedVersion:0});
+});
+test('KATO regions are global authenticated reference, not IAM or tenant path',async()=>{
+ const {client,calls}=fixture([json([{code:'750000000',nameRus:'Алматы',nameKaz:'Алматы',level:1}])]);
+ assert.equal((await client.katoRegions())[0].code,'750000000');
+ assert.equal(calls[0].path,'/rm/api/v1/reference/kato/regions');
+});
+test('manager QUEUED keyset validates state and cursor',async()=>{
+ const {client,calls}=fixture([json({items:[{...taskFixture,state:'QUEUED'}],nextAfterId:org}),json({items:[taskFixture],nextAfterId:null})]);
+ assert.equal((await client.taskQueue(id)).nextAfterId,org);
+ assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/tasks/manager/queue?limit=20');
+ await assert.rejects(client.taskQueue(id,org),{kind:'invalid-response'});
+});
+test('contract create binds customer and asOf',async()=>{
+ const row={id:org,tenantId:id,customerId:id,contractCode:'C-1',startsOn:'2027-01-01',endsOn:null,status:'DRAFT',expiryIndicator:'DRAFT',rowVersion:0};
+ const {client,calls}=fixture([csrf(),json(row,201)]);
+ await client.createContract(id,id,'C-1','2027-01-01',null,'2026-12-12');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{customerId:id,code:'C-1',startsOn:'2027-01-01',endsOn:null,asOf:'2026-12-12'});
+});

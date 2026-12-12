@@ -33,7 +33,7 @@ async function choose(page,name){
   await expect(page.getByTestId('selected-tenant')).toContainText(name);
 }
 test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout',async({browser,baseURL})=>{
-  test.setTimeout(240000);
+  test.setTimeout(300000);
   if(!baseURL||new URL(baseURL).protocol!=='https:')throw Error('HTTPS required');
   const password=process.env.RM_FE_IAM_PASSWORD,kato=process.env.RM_FE_IAM_KATO;
   if(!password||!kato)throw Error('Disposable fixtures required');
@@ -76,7 +76,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(owner.getByText('Browser Worker · BROWSER_WORKER',{exact:true})).toBeVisible();
     await button(owner,'Открыть полномочия').click();
     const matrix=owner.getByRole('region',{name:'Матрица полномочий'});
-    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
+    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
       await matrix.getByRole('checkbox',{name:permission,exact:true}).check();
       await expect(matrix.getByRole('checkbox',{name:permission,exact:true})).toBeChecked();
     }
@@ -137,6 +137,48 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const createdTask=taskList.body.find(t=>t.title==='Review order'&&t.state==='COMPLETED'&&t.version===4);
     expect(Boolean(createdTask)).toBe(true);
     expect((await call(employee,'tenants/'+tenant+'/tasks/'+createdTask.id)).status).toBe(403);
+    // CRM R3: follow-up is an atomic owner command; the task link must be read back.
+    await button(owner,'CRM — Клиенты').click();
+    await button(crm,'Открыть компанию').click();
+    const interactions=crm.getByRole('region',{name:'Взаимодействия клиента'});
+    await interactions.getByLabel('Вид взаимодействия').selectOption('CALL');
+    await button(interactions,'Записать взаимодействие').click();
+    await expect(interactions).toContainText('CALL · OPEN');
+    const follow=interactions.getByRole('form',{name:'Follow-up себе'});
+    await follow.getByLabel('Вид задачи').selectOption('Prepare customer call');
+    await follow.getByLabel('Срок',{exact:true}).fill(new Date(Date.now()+172800000).toISOString().slice(0,16));
+    await button(follow,'Создать follow-up себе').click();
+    await expect(interactions.getByText('Связь follow-up подтверждена:',{exact:false})).toBeVisible();
+    await button(owner,'Tasks — Мои задачи').click();
+    const followRow=taskPanel.locator('div.rm-panel').filter({hasText:'Подготовить звонок клиенту'});
+    await button(followRow,'Открыть задачу').click();
+    await button(taskCard,'Проверить CRM-связь').click();
+    await expect(taskCard.getByText('CRM-взаимодействие:',{exact:false})).toBeVisible();
+    await button(taskCard,'Начать').click();
+    await expect(taskCard).toContainText('IN_PROGRESS · v1');
+    await button(taskCard,'Завершить').click();
+    await expect(taskCard).toContainText('COMPLETED · v2');
+    // Catalog R3: real draft, price and root group; no publication or QR claim.
+    await button(owner,'Catalog — Товары и услуги').click();
+    const catalog=owner.getByRole('region',{name:'Каталог',exact:true});
+    const newItem=catalog.getByRole('form',{name:'Создание позиции'});
+    await newItem.getByLabel('SKU',{exact:true}).fill('BROWSER-SKU-1');
+    await newItem.getByLabel('Название',{exact:true}).fill('Browser Product');
+    await button(newItem,'Создать позицию').click();
+    const sku=catalog.getByRole('region',{name:'Карточка SKU'});
+    await expect(sku).toContainText('Browser Product');
+    await expect(sku).toContainText('DRAFT · v0');
+    const price=sku.getByRole('form',{name:'Новая цена'});
+    await price.getByLabel('Сумма',{exact:true}).fill('123.4567');
+    await price.getByLabel('Действует с (локальное время)').fill(new Date(Date.now()-86400000).toISOString().slice(0,16));
+    await button(price,'Добавить цену').click();
+    await expect(sku).toContainText('DRAFT · v1');
+    await expect(sku.getByRole('region',{name:'История цен'})).toContainText('123.4567 KZT');
+    const group=catalog.getByRole('form',{name:'Создание корневой группы'});
+    await group.getByLabel('Код группы').fill('BROWSER-GROUP');
+    await group.getByLabel('Название группы').fill('Browser Group');
+    await button(group,'Создать корневую группу').click();
+    await expect(catalog.getByRole('region',{name:'Группы каталога'})).toContainText('BROWSER-GROUP · Browser Group · rev1');
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();

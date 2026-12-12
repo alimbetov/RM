@@ -194,3 +194,8 @@ test('person PII must be freshly admitted before detail reads',async()=>{
  await c.refresh();await c.select('a');await c.loadCrm();await c.loadCrm(0,{},'p');
  assert.equal(detail,0);assert.equal(c.getSnapshot().business,null);assert.equal(c.getSnapshot().failure,'denied');
 });
+
+test('catalog is gated by fresh permission and cleared on context change',async()=>{
+ let reads=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CATALOG_READ']}),catalog:async()=>{reads++;return businessPage()}}));
+ await c.refresh();await c.select('a');await c.loadCatalog();assert.equal(reads,1);assert.equal(c.getSnapshot().business.kind,'catalog');await c.select('b');assert.equal(c.getSnapshot().business,null);
+});

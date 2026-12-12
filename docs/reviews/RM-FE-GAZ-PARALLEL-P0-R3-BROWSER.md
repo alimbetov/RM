@@ -1,0 +1,2 @@
+# R3 browser extension — authored, not accepted
+Extends the existing exact-SHA Chromium qualification with CRM interaction creation, atomic self follow-up, explicit task link readback, execution and completion; plus catalog draft creation, versioned price revision and root group creation. Explicit catalog permissions granted to the test working role. No TLS bypass, no mock server. Full PII/DEK, KATO hierarchy, contract lifecycle, queue recovery, related task aggregation, QR and mobile shell are not covered. Successor actual execution required.

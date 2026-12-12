@@ -42,6 +42,18 @@ export type NativeTask = {tenantId:string;id:string;title:string;assigneeUserId:
 export type TaskMove = 'start'|'block'|'resume'|'complete';
 export const taskTransitions = Object.freeze({start:['OPEN','IN_PROGRESS'],block:['IN_PROGRESS','BLOCKED'],resume:['BLOCKED','IN_PROGRESS'],complete:['IN_PROGRESS','COMPLETED']} as const);
 export type CustomerFilter = {type?:'PERSON'|'COMPANY';status?:'ACTIVE'|'ARCHIVED';companyNameContains?:string};
+export type CatalogKind='PRODUCT'|'SERVICE';
+export type CatalogState='DRAFT'|'PUBLISHED'|'ARCHIVED';
+export type CatalogItem={tenantId:string;id:string;sku:string;modelCode:string|null;kind:CatalogKind;sourceLocale:string;state:CatalogState;rowVersion:number};
+export type CatalogFilter={kind?:CatalogKind;state?:CatalogState;sku?:string};
+export type CatalogPrice={id:string;amount:number;currency:string;validFrom:string};
+export type CatalogAssignment={itemId:string;revision:number;groupId:string};
+export type CatalogDetails={item:CatalogItem;sourceName:string;effectivePrice:CatalogPrice|null;groupAssignment:CatalogAssignment|null};
+export type CatalogGroup={id:string;kind:CatalogKind;code:string;revision:number;parentId:string|null;label:string};
+export type CatalogDraft={sku:string;kind:CatalogKind;locale:string;sourceName:string;modelCode:string|null};
+export type KatoRegion={code:string;nameRus:string;nameKaz:string;level:number};
+export type ContractRow={id:string;tenantId:string;customerId:string;contractCode:string;startsOn:string;endsOn:string|null;status:'DRAFT'|'ACTIVE'|'CLOSED'|'CANCELLED';expiryIndicator:string;rowVersion:number};
+export type TaskQueue={items:NativeTask[];nextAfterId:string|null};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -122,6 +134,24 @@ function interactionRow(x:unknown,tenantId:string,customerId:string):Interaction
   if(!isObject(x)||x.tenantId!==tenantId||x.customerId!==customerId||!isUuid(x.id)||!interactionKinds.some(k=>k===x.kind)||(x.status!=='OPEN'&&x.status!=='COMPLETED'&&x.status!=='CANCELLED')||!integer(x.rowVersion)||!dateTime(x.occurredAt))return null;
   return {tenantId,id:x.id,customerId,kind:x.kind as InteractionKind,status:x.status,rowVersion:x.rowVersion,occurredAt:x.occurredAt};
 }
+function catalogItem(x:unknown,t:string,id?:string):CatalogItem|null{
+  if(!isObject(x)||x.tenantId!==t||!isUuid(x.id)||(id!==undefined&&x.id!==id)||typeof x.sku!=='string'||!nullableString(x.modelCode)||(x.kind!=='PRODUCT'&&x.kind!=='SERVICE')||typeof x.sourceLocale!=='string'||!['ru','kk','en','zh-Hans'].includes(x.sourceLocale)||(x.state!=='DRAFT'&&x.state!=='PUBLISHED'&&x.state!=='ARCHIVED')||!integer(x.rowVersion))return null;
+  return {tenantId:t,id:x.id,sku:x.sku,modelCode:x.modelCode,kind:x.kind,sourceLocale:x.sourceLocale,state:x.state,rowVersion:x.rowVersion};
+}
+function catalogPrice(x:unknown):CatalogPrice|null{
+  if(!isObject(x)||!isUuid(x.id)||typeof x.amount!=='number'||!Number.isFinite(x.amount)||x.amount<0||typeof x.currency!=='string'||! /^[A-Z]{3}$/.test(x.currency)||!dateTime(x.validFrom))return null;
+  return {id:x.id,amount:x.amount,currency:x.currency,validFrom:x.validFrom};
+}
+function catalogGroup(x:unknown,kind:CatalogKind):CatalogGroup|null{
+  if(!isObject(x)||!isUuid(x.id)||x.kind!==kind||typeof x.code!=='string'||typeof x.label!=='string'||!integer(x.revision)||x.revision<1||!(x.parentId===null||isUuid(x.parentId)))return null;
+  return {id:x.id,kind,code:x.code,label:x.label,revision:x.revision,parentId:x.parentId};
+}
+function catalogCode(s:string):boolean{return /^[A-Z0-9][A-Z0-9._/-]{0,79}$/.test(s);}
+function calendarDate(s:unknown):s is string{return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;}
+function contractRow(x:unknown,t:string,c:string):ContractRow|null{
+  if(!isObject(x)||x.tenantId!==t||x.customerId!==c||!isUuid(x.id)||typeof x.contractCode!=='string'||!calendarDate(x.startsOn)||!(x.endsOn===null||calendarDate(x.endsOn))||(x.status!=='DRAFT'&&x.status!=='ACTIVE'&&x.status!=='CLOSED'&&x.status!=='CANCELLED')||typeof x.expiryIndicator!=='string'||!integer(x.rowVersion))return null;
+  return {tenantId:t,customerId:c,id:x.id,contractCode:x.contractCode,startsOn:x.startsOn,endsOn:x.endsOn,status:x.status,expiryIndicator:x.expiryIndicator,rowVersion:x.rowVersion};
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -136,7 +166,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(csrf)headers['X-RM-CSRF']=csrf;
     if(body!==undefined)headers['Content-Type']='application/json';
     let r:Response;
-    try {r=await transport((path.startsWith('tenants/')?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
+    try {r=await transport(((path.startsWith('tenants/')||path.startsWith('reference/kato/'))?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
     catch {throw new IamFailure(method!=='GET'?'unknown-outcome':'unavailable');}
     if(r.status!==expected)throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status);
     return r;
@@ -174,7 +204,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
     return 'page='+page+'&size=20';
   }
-  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'tasks',id?:string){
+  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'crm/contracts'|'tasks'|'catalog/items'|'catalog/groups',id?:string){
     if(!isUuid(tenantId)||(id!==undefined&&!isUuid(id)))throw new IamFailure('invalid');
     return 'tenants/'+tenantId+'/'+domain+(id===undefined?'':'/'+id);
   }
@@ -327,6 +357,96 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       return exclusive(async()=>{
         const v=taskRow(await json(await post(domainPath(tenantId,'tasks'),200,{title,assigneeUserId:assignee,dueAt,requestKey:key}),true),tenantId);
         if(!v||v.createdBy!==actor||v.assigneeUserId!==assignee||v.title!==title||Date.parse(v.dueAt)!==Date.parse(dueAt))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async katoRegions():Promise<KatoRegion[]>{
+      return parsedList(await json(await request('reference/kato/regions','GET',200)),x=>{
+        if(!isObject(x)||typeof x.code!=='string'||!/^\d{9}$/.test(x.code)||typeof x.nameRus!=='string'||typeof x.nameKaz!=='string'||!integer(x.level)||x.level>3)return null;
+        return {code:x.code,nameRus:x.nameRus,nameKaz:x.nameKaz,level:x.level};
+      },r=>r.code);
+    },
+    async saveCustomerRegion(t:string,name:string,type:'PERSON'|'COMPANY',old:Company|null,katoCode:string|null):Promise<Company>{
+      validateName(name);
+      if(katoCode!==null&&!/^\d{9}$/.test(katoCode)||old&&(old.tenantId!==t||old.type!==type||old.status!=='ACTIVE'||!integer(old.rowVersion)))throw new IamFailure('invalid');
+      const suffix=type==='PERSON'?'person':'company';
+      const path=old?domainPath(t,'crm/customers',old.id)+'/'+suffix:domainPath(t,'crm/customers')+(type==='PERSON'?'/persons':'/companies');
+      return exclusive(async()=>{
+        const v=company(await json(await post(path,old?200:201,old?{name:name.trim(),katoCode,expectedVersion:old.rowVersion}:{name:name.trim(),katoCode},undefined,old?'PUT':'POST'),true),t,old?.id);
+        if(!v||v.type!==type||v.name!==name.trim()||v.katoCode!==katoCode||v.rowVersion!==(old?old.rowVersion+1:0))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async contracts(t:string,c:string,asOf:string,page=0):Promise<IamPage<ContractRow>>{
+      if(!isUuid(c)||!calendarDate(asOf))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(t,'crm/contracts')+'?customerId='+c+'&asOf='+asOf+'&warningDays=30&'+pageQuery(page),'GET',200)),page,x=>contractRow(x,t,c),r=>r.id);
+    },
+    async createContract(t:string,c:string,code:string,startsOn:string,endsOn:string|null,asOf:string):Promise<ContractRow>{
+      if(!isUuid(c)||!/^[A-Za-z0-9][A-Za-z0-9_./-]{0,79}$/.test(code)||!calendarDate(startsOn)||endsOn!==null&&(!calendarDate(endsOn)||endsOn<startsOn)||!calendarDate(asOf))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=contractRow(await json(await post(domainPath(t,'crm/contracts'),201,{customerId:c,code,startsOn,endsOn,asOf}),true),t,c);
+        if(!v||v.status!=='DRAFT'||v.contractCode!==code||v.rowVersion!==0)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async contract(t:string,c:string,id:string,asOf:string):Promise<ContractRow>{
+      if(!calendarDate(asOf))throw new IamFailure('invalid');
+      const v=contractRow(await json(await request(domainPath(t,'crm/contracts',id)+'?asOf='+asOf+'&warningDays=30','GET',200)),t,c);
+      if(!v||v.id!==id)throw new IamFailure('invalid-response');return v;
+    },
+    async taskQueue(t:string,after:string|null=null):Promise<TaskQueue>{
+      if(after!==null&&!isUuid(after))throw new IamFailure('invalid');
+      const v=await json(await request(domainPath(t,'tasks')+'/manager/queue?limit=20'+(after?'&afterId='+after:''),'GET',200));
+      if(!isObject(v)||!(v.nextAfterId===null||isUuid(v.nextAfterId)))throw new IamFailure('invalid-response');
+      const items=parsedList(v.items,x=>taskRow(x,t),x=>x.id);
+      if(items.length>20||items.some(x=>x.state!=='QUEUED')||(v.nextAfterId!==null&&(v.nextAfterId===after||v.nextAfterId!==items.at(-1)?.id)))throw new IamFailure('invalid-response');
+      return {items,nextAfterId:v.nextAfterId};
+    },
+    async catalog(t:string,page:number,filter:CatalogFilter={}):Promise<IamPage<CatalogItem>>{
+      const q=new URLSearchParams(pageQuery(page));
+      if(filter.kind){if(!['PRODUCT','SERVICE'].includes(filter.kind))throw new IamFailure('invalid');q.set('kind',filter.kind);}
+      if(filter.state){if(!['DRAFT','PUBLISHED','ARCHIVED'].includes(filter.state))throw new IamFailure('invalid');q.set('state',filter.state);}
+      if(filter.sku){if(!catalogCode(filter.sku))throw new IamFailure('invalid');q.set('sku',filter.sku);}
+      return pageResult(await json(await request(domainPath(t,'catalog/items')+'?'+q,'GET',200)),page,x=>catalogItem(x,t),r=>r.id);
+    },
+    async catalogDetail(t:string,id:string,asOf:string):Promise<CatalogDetails>{
+      if(!dateTime(asOf))throw new IamFailure('invalid');
+      const v=await json(await request(domainPath(t,'catalog/items',id)+'?asOf='+encodeURIComponent(asOf),'GET',200));
+      if(!isObject(v)||typeof v.sourceName!=='string')throw new IamFailure('invalid-response');
+      const item=catalogItem(v.item,t,id),price=v.effectivePrice===null?null:catalogPrice(v.effectivePrice);
+      if(!item||(v.effectivePrice!==null&&!price))throw new IamFailure('invalid-response');
+      let assignment:CatalogAssignment|null=null;
+      if(v.groupAssignment!==null){const g=v.groupAssignment;if(!isObject(g)||g.itemId!==id||!isUuid(g.groupId)||!integer(g.revision)||g.revision<1)throw new IamFailure('invalid-response');assignment={itemId:id,groupId:g.groupId,revision:g.revision};}
+      return {item,sourceName:v.sourceName,effectivePrice:price,groupAssignment:assignment};
+    },
+    async catalogPrices(t:string,id:string,page=0):Promise<IamPage<CatalogPrice>>{
+      return pageResult(await json(await request(domainPath(t,'catalog/items',id)+'/prices?'+pageQuery(page),'GET',200)),page,catalogPrice,x=>x.id);
+    },
+    async catalogGroups(t:string,kind:CatalogKind,page=0):Promise<IamPage<CatalogGroup>>{
+      if(!['PRODUCT','SERVICE'].includes(kind))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(t,'catalog/groups')+'?kind='+kind+'&currentOnly=true&'+pageQuery(page),'GET',200)),page,x=>catalogGroup(x,kind),r=>r.id);
+    },
+    async createCatalog(t:string,d:CatalogDraft):Promise<CatalogItem>{
+      if(!catalogCode(d.sku)||!['PRODUCT','SERVICE'].includes(d.kind)||!['ru','kk','en','zh-Hans'].includes(d.locale)||!d.sourceName.trim()||d.sourceName.trim().length>240||d.modelCode!==null&&!catalogCode(d.modelCode))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=catalogItem(await json(await post(domainPath(t,'catalog/items'),201,d),true),t);
+        if(!v||v.sku!==d.sku||v.kind!==d.kind||v.sourceLocale!==d.locale||v.state!=='DRAFT'||v.rowVersion!==0)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async createRootGroup(t:string,kind:CatalogKind,code:string,label:string):Promise<CatalogGroup>{
+      if(!catalogCode(code)||!['PRODUCT','SERVICE'].includes(kind)||!label.trim()||label.trim().length>240)throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=catalogGroup(await json(await post(domainPath(t,'catalog/groups'),200,{kind,code,label:label.trim(),parentId:null,expectedRevision:0}),true),kind);
+        if(!v||v.code!==code||v.label!==label.trim()||v.revision!==1||v.parentId!==null)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async catalogGroup(t:string,kind:CatalogKind,id:string):Promise<CatalogGroup>{
+      const v=catalogGroup(await json(await request(domainPath(t,'catalog/groups',id),'GET',200)),kind);
+      if(!v||v.id!==id)throw new IamFailure('invalid-response');return v;
+    },
+    async addCatalogPrice(t:string,old:CatalogItem,amount:string,currency:string,validFrom:string):Promise<CatalogItem>{
+      // Conservative numeric subset: at most 10 integer digits and four decimal places.
+      if(old.tenantId!==t||old.state==='ARCHIVED'||!integer(old.rowVersion)||!/^\d{1,10}(\.\d{1,4})?$/.test(amount)||! /^[A-Z]{3}$/.test(currency)||!dateTime(validFrom))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=catalogItem(await json(await post(domainPath(t,'catalog/items',old.id)+'/prices',200,{amount:Number(amount),currency,validFrom,expectedVersion:old.rowVersion}),true),t,old.id);
+        if(!v||v.state!==old.state||v.rowVersion!==old.rowVersion+1)throw new IamFailure('unknown-outcome');return v;
       });
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
