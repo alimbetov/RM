@@ -385,3 +385,20 @@ test('return review disallows unapproved transitions and non-UAT policy',async()
  assert.equal((await client.changeReturn(id,null,row,{kind:'review'},'stable-key')).state,'UNDER_REVIEW');
  assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:0,requestKey:'stable-key',policyVersion:'UAT_1'});
 });
+
+test('manual basket validates distinct offers and sends each version atomically',async()=>{
+ const lines=[{offerId:org,quantity:2,expectedOfferVersion:4},{offerId:id,quantity:3,expectedOfferVersion:7}];
+ const {client,calls}=fixture([csrf(),json({order:{orderId:org,tenantId:id,status:'PLACED'}})]);
+ await assert.rejects(client.createManualOrder(id,id,org,3,[lines[0],lines[0]],'stable-key'),{kind:'invalid'});
+ await assert.rejects(client.createManualOrder(id,id,org,3,[],'stable-key'),{kind:'invalid'});
+ assert.equal(await client.createManualOrder(id,id,org,3,lines,'stable-key'),org);
+ assert.deepEqual(JSON.parse(calls[1].init.body).lines,lines);
+});
+test('ordinary picker reassignment sends recipient and expected version without restarting picking',async()=>{
+ const progress={work:{generation:0,assignee:id,rowVersion:3,status:'PREPARING'},lines:[{orderLineId:org,itemId:id,quantity:2,picked:true,reversePicked:false,sku:'SKU'}],incidentOpen:false};
+ const {client,calls}=fixture([csrf(),json({orderId:org,warehouseId:id,status:'PREPARING',rowVersion:4})]);
+ await assert.rejects(client.changePicking(id,id,org,progress,{kind:'assign',recipientId:id},'stable-key'),{kind:'invalid'});
+ assert.equal((await client.changePicking(id,id,org,progress,{kind:'assign',recipientId:org},'stable-key')).rowVersion,4);
+ assert.equal(calls[1].init.method,'PUT');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:3,requestKey:'stable-key',recipientId:org});
+});

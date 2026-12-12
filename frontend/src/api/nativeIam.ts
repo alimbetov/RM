@@ -667,11 +667,12 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
         return {id:x.id,eventType:x.eventType,occurredAt:x.occurredAt};
       },x=>x.id);
     },
-    async createManualOrder(t:string,customer:string,contact:string,contactVersion:number,line:ManualLine,key:string):Promise<string>{
-      if(!isUuid(customer)||!isUuid(contact)||!integer(contactVersion)||!isUuid(line.offerId)||!integer(line.quantity)||line.quantity<1||line.quantity>1000||!integer(line.expectedOfferVersion))throw new IamFailure('invalid');
+    async createManualOrder(t:string,customer:string,contact:string,contactVersion:number,input:ManualLine|readonly ManualLine[],key:string):Promise<string>{
+      const lines=Array.isArray(input)?input:[input as ManualLine];
+      if(!isUuid(customer)||!isUuid(contact)||!integer(contactVersion)||lines.length<1||lines.length>100||new Set(lines.map(l=>l.offerId)).size!==lines.length||lines.some(line=>!isUuid(line.offerId)||!integer(line.quantity)||line.quantity<1||line.quantity>1000||!integer(line.expectedOfferVersion)))throw new IamFailure('invalid');
       validateKey(key);
       return exclusive(async()=>{
-        const v=await json(await post(domainPath(t,'sales/orders'),200,{customerId:customer,contactId:contact,expectedContactVersion:contactVersion,requestKey:key,lines:[line]}),true);
+        const v=await json(await post(domainPath(t,'sales/orders'),200,{customerId:customer,contactId:contact,expectedContactVersion:contactVersion,requestKey:key,lines:lines.map(l=>({offerId:l.offerId,quantity:l.quantity,expectedOfferVersion:l.expectedOfferVersion}))}),true);
         if(!isObject(v)||!isObject(v.order)||v.order.tenantId!==t||v.order.status!=='PLACED'||!isUuid(v.order.orderId))throw new IamFailure('unknown-outcome');
         return v.order.orderId;
       });
@@ -712,7 +713,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       let suffix:string,method:'POST'|'PUT'='POST',body:Record<string,unknown>={expectedVersion:old.work.rowVersion,requestKey:key};
       let target:PickingQueueRow['status']=old.work.status;
       if(command.kind==='assign'){
-        if(!isUuid(command.recipientId)||old.work.assignee!==null||old.work.status!=='CONFIRMED')throw new IamFailure('invalid');
+        if(!isUuid(command.recipientId)||old.work.assignee===command.recipientId||!['CONFIRMED','PREPARING'].includes(old.work.status))throw new IamFailure('invalid');
         suffix='assignee';method='PUT';body={...body,recipientId:command.recipientId};
       }else if(command.kind==='start'){
         if(old.work.status!=='CONFIRMED'||!old.work.assignee)throw new IamFailure('invalid');suffix='start';target='PREPARING';
