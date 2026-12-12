@@ -237,16 +237,19 @@
     },
     {
       "path": ".github/workflows/rm-frontend-native-iam.yml",
-      "reviewedBlob": "270921afd085c71e298220f8259d4de80bbb881e",
+      "reviewedBlob": "fc6c1caef6cbe1609cd0bae0f17526d3e1b90c04",
       "domainHint": "FRONTEND_IAM",
       "mandatoryRelease": false,
       "directReview": [
         "FRONTEND_FIXTURES",
         "LOCKED_REACT_BUILD",
-        "INTEGRATED_JAR_HTTPS_CANDIDATE"
+        "INTEGRATED_JAR_HTTPS_CANDIDATE",
+        "DEPENDENCY_SECURITY_AUDIT_ALL_AND_RUNTIME",
+        "PLAYWRIGHT_NAVIGATION_RECOVERY"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "previousReviewedBlob": "270921afd085c71e298220f8259d4de80bbb881e"
     },
     {
       "path": ".github/workflows/rm-fx-r0-mock-qualification.yml",

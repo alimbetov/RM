@@ -19,7 +19,7 @@ async function call(page,path,method='GET',data){
   },{path:originPath(page,path),method,data});
 }
 async function login(page,email,password,baseURL){
-  await page.goto(new URL('app/#iam-qualification',baseURL));
+  await page.goto(new URL('app/#iam-qualification',baseURL).href);
   await expect(page.getByTestId('iam-qualification')).toBeVisible();
   await button(page,'Проверить сессию').click();await expect(phase(page)).toHaveText('anonymous');
   const form=page.getByRole('form',{name:'Вход',exact:true});
@@ -107,7 +107,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();
     await button(employee,'Загрузить полномочия').click();
     await expect(employee.getByRole('region',{name:'Мой эффективный доступ'})).not.toContainText('CRM_READ');
-    const second=await employeeContext.newPage();await second.goto(new URL('app/#iam-qualification',baseURL));
+    const second=await employeeContext.newPage();await second.goto(new URL('app/#iam-qualification',baseURL).href);
     await button(second,'Проверить сессию').click();await expect(phase(second)).toHaveText('ready');
     await button(employee,'Выйти').click();await expect(phase(employee)).toHaveText('anonymous');
     await button(second,'Проверить сессию').click();await expect(phase(second)).toHaveText('anonymous');

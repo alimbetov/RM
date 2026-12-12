@@ -179,3 +179,61 @@ jobs:
         with:
           name: rm-fe-iam-runtime-${{ github.sha }}-${{ github.run_attempt }}
           path: target/rm-fe-iam-runtime/
+
+  dependency-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Exact-SHA npm audit (all and runtime-only)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p ../target/rm-fe-iam-security
+          git rev-parse HEAD > ../target/rm-fe-iam-security/sha.txt
+          sha256sum package-lock.json > ../target/rm-fe-iam-security/lock.sha256
+          node --version > ../target/rm-fe-iam-security/node.txt
+          npm --version > ../target/rm-fe-iam-security/npm.txt
+          set +e
+          npm audit --json > ../target/rm-fe-iam-security/audit-all.json
+          all_status=$?
+          npm audit --omit=dev --json > ../target/rm-fe-iam-security/audit-runtime.json
+          runtime_status=$?
+          set -e
+          printf 'all=%s\nruntime=%s\n' "$all_status" "$runtime_status" > ../target/rm-fe-iam-security/exit-codes.txt
+          git diff --exit-code -- package-lock.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('../target/rm-fe-iam-security')
+          counts = {}
+          for scope in ('all', 'runtime'):
+              data = json.loads((root / f'audit-{scope}.json').read_text())
+              if 'error' in data:
+                  raise SystemExit(f'Audit registry failure ({scope}); not security acceptance')
+              metadata = data.get('metadata', {}).get('vulnerabilities', {})
+              required = ('info', 'low', 'moderate', 'high', 'critical', 'total')
+              if not isinstance(data.get('vulnerabilities'), dict) or any(type(metadata.get(k)) is not int or metadata[k] < 0 for k in required):
+                  raise SystemExit(f'Invalid npm audit result ({scope})')
+              if metadata['total'] != sum(metadata[k] for k in required[:-1]):
+                  raise SystemExit(f'Inconsistent npm audit result ({scope})')
+              counts[scope] = metadata
+          (root / 'summary.json').write_text(json.dumps(counts, indent=2) + '\n')
+          print(json.dumps(counts, indent=2))
+          if any(v['high'] or v['critical'] for v in counts.values()):
+              raise SystemExit('High/Critical dependency findings require explicit remediation')
+          PY
+      - name: Publish exact-SHA dependency security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm-fe-iam-security-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/rm-fe-iam-security/
+          if-no-files-found: error
