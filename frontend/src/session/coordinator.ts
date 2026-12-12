@@ -944,7 +944,7 @@ export function createSessionCoordinator(api:SessionApi) {
       if(review!==seller||!seller&&!warehouse)return;
       await scopedBusiness(e,seller?'SALES_RETURN_REVIEW':'SALES_ORDER_READ',async(t,k,a)=>{
         const permission=review?'SALES_RETURN_REVIEW':command.kind==='receive'?'SALES_RETURN_RECEIVE':command.kind==='inspect'?'SALES_RETURN_INSPECT':'SALES_RETURN_POST';
-        if(!a.permissions.includes(permission))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        if(!a.permissions.includes(permission)||command.kind==='resolve'&&!a.permissions.includes(command.action==='RESTOCK'?'INVENTORY_RECEIVE':'INVENTORY_ADJUST'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
         const warehouses=seller?null:await salesWarehouses(t,k,a,p.warehouses!.rows.page);if(k!==epoch)return null;
         if(warehouse&&!warehouses?.eligible.includes(warehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
         const fresh=await api.staffReturn(t,warehouse,old.summary.returnId);if(k!==epoch)return null;

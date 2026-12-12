@@ -402,3 +402,20 @@ test('ordinary picker reassignment sends recipient and expected version without 
  assert.equal(calls[1].init.method,'PUT');
  assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:3,requestKey:'stable-key',recipientId:org});
 });
+
+test('quarantine resolution requires exact state and action-specific movement evidence',async()=>{
+ const row={tenantId:id,returnId:org,orderId:id,warehouseId:org,state:'QUARANTINED',rowVersion:6,reasonCode:'DEFECT',policyVersion:'UAT_1',createdAt:taskFixture.dueAt};
+ const {client,calls}=fixture([csrf(),json({returnId:org,resolutionId:id,state:'RESTOCKED',version:7,stockMovementId:org}),csrf(),json({returnId:org,resolutionId:id,state:'DISPOSED',version:7,stockMovementId:null})]);
+ const restock={kind:'resolve',action:'RESTOCK',evidence:'UAT_INSPECTION'};
+ await assert.rejects(client.changeReturn(id,org,{...row,state:'INSPECTED'},restock,'stable-key'),{kind:'invalid'});
+ await assert.rejects(client.changeReturn(id,null,row,restock,'stable-key'),{kind:'invalid'});
+ assert.equal((await client.changeReturn(id,org,row,restock,'stable-key')).stockMovementId,org);
+ assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/sales/warehouses/'+org+'/returns/'+org+'/quarantine/resolve');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:6,requestKey:'stable-key',action:'RESTOCK',evidence:'UAT_INSPECTION'});
+ assert.equal((await client.changeReturn(id,org,row,{...restock,action:'DISPOSE'},'second-key')).stockMovementId,null);
+});
+test('quarantine restock rejects missing movement and mismatched receipt as unknown outcome',async()=>{
+ const row={tenantId:id,returnId:org,orderId:id,warehouseId:org,state:'QUARANTINED',rowVersion:6,reasonCode:'DEFECT',policyVersion:'UAT_1',createdAt:taskFixture.dueAt};
+ const {client}=fixture([csrf(),json({returnId:org,resolutionId:id,state:'RESTOCKED',version:7,stockMovementId:null})]);
+ await assert.rejects(client.changeReturn(id,org,row,{kind:'resolve',action:'RESTOCK',evidence:'UAT'},'stable-key'),{kind:'unknown-outcome'});
+});

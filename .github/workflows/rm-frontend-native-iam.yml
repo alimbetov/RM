@@ -342,7 +342,7 @@ jobs:
           git rev-parse HEAD > target/rm-fe-iam-bsr/sha.txt
           PGPASSWORD="$RM_TEST_DB_PASSWORD" psql -h localhost -U rm -d rm_test -Atc 'show server_version' > target/rm-fe-iam-bsr/postgres.txt
           grep -E '^17\.' target/rm-fe-iam-bsr/postgres.txt
-          mvn -B -ntp -Dspring.profiles.active=test '-Dtest=IamNativeRegistrationQualificationTest,TenantRbacQualificationTest,TenantRbacRevocationQualificationTest,IamAdminOwnerGovernanceQualificationTest,IamNativeHttpQualificationTest#anonymousOriginAndCsrfAreEnforced+loginCookieTenantReadAndLogout+recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions+invitationCodeRevocationRotationExpiryAndTenantBinding+enterpriseVersionedInvitationAndDomainAdmission+nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp+concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce,QrWarehouseHandoverQualificationTest#qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce+qr06bPgFiveDistinctEmployeesCompeteForSingleHandover+qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity+qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision+qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection+qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception' test
+          mvn -B -ntp -Dspring.profiles.active=test '-Dtest=IamNativeRegistrationQualificationTest,TenantRbacQualificationTest,TenantRbacRevocationQualificationTest,IamAdminOwnerGovernanceQualificationTest,IamNativeHttpQualificationTest#anonymousOriginAndCsrfAreEnforced+loginCookieTenantReadAndLogout+recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions+invitationCodeRevocationRotationExpiryAndTenantBinding+enterpriseVersionedInvitationAndDomainAdmission+nativeRegistrationResetEmailChangeAndPasswordChangeThroughHttp+concurrentNativeInvitationRedemptionAndAcceptanceCommitOnce,QrWarehouseHandoverQualificationTest#qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce+qr06bPgFiveDistinctEmployeesCompeteForSingleHandover+qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity+qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision+qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection+qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception+qr05WrongWarehouseAndRevokedAssignmentBlockPreparation+xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee+fasPickingPgConfirmationVersusAssignmentBothCommitOrders+qr06bPgB3MixedHandoverAndWarehouseRevokePreservesInvariants+qr07R25QuarantineReleaseRestocksExactlyOnceAndLeavesOriginalReceipt+qr07R25ConcurrentQuarantineRestockVsDisposeSettlesExactlyOnce+qr07R25ConcurrentRet04E26WarehouseRevokeThenRestock,SalesInventoryRbacQualificationTest#insufficientStockRollsBackStatusAndEveryReservation+opposingMultiSkuOrdersReserveWithoutDeadlock+postgresSalesConfirmationFencesConcurrentPermissionRevocation' test
           python3 - <<'PY'
           from pathlib import Path
           import json, xml.etree.ElementTree as ET
@@ -361,11 +361,18 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.sales.QrWarehouseHandoverQualificationTest.xml')
           e=ET.parse(p).getroot()
           counts={k:int(e.attrib[k]) for k in ('tests','failures','errors','skipped')}
-          expected=set(["qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce","qr06bPgFiveDistinctEmployeesCompeteForSingleHandover","qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity","qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision","qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection","qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception"])
+          expected=set(["qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce","qr06bPgFiveDistinctEmployeesCompeteForSingleHandover","qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity","qr07R1ConcurrentApproveAndRejectCommitExactlyOneDecision","qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection","qr07R2ConcurrentScansCanCreateOnlyOnePhysicalReception","qr05WrongWarehouseAndRevokedAssignmentBlockPreparation","xdPickingAssignmentHandoffPreservesPicksAndFencesFormerAssignee","fasPickingPgConfirmationVersusAssignmentBothCommitOrders","qr06bPgB3MixedHandoverAndWarehouseRevokePreservesInvariants","qr07R25QuarantineReleaseRestocksExactlyOnceAndLeavesOriginalReceipt","qr07R25ConcurrentQuarantineRestockVsDisposeSettlesExactlyOnce","qr07R25ConcurrentRet04E26WarehouseRevokeThenRestock"])
           cases={c.attrib['name'].split('(')[0] for c in e.findall('testcase')}
           Path('target/rm-fe-iam-bsr/commerce-summary.json').write_text(json.dumps({'counts':counts,'methods':sorted(cases)},indent=2)+'\n')
           assert counts=={'tests':len(expected),'failures':0,'errors':0,'skipped':0} and cases==expected,(counts,cases)
-          print('Independent commerce selected suite:',counts['tests'],'PASS')
+          p=Path('target/surefire-reports/TEST-kz.rm.sales.SalesInventoryRbacQualificationTest.xml')
+          e=ET.parse(p).getroot()
+          inventory_counts={k:int(e.attrib[k]) for k in ('tests','failures','errors','skipped')}
+          inventory_expected=set(["insufficientStockRollsBackStatusAndEveryReservation","opposingMultiSkuOrdersReserveWithoutDeadlock","postgresSalesConfirmationFencesConcurrentPermissionRevocation"])
+          inventory_cases={c.attrib['name'].split('(')[0] for c in e.findall('testcase')}
+          Path('target/rm-fe-iam-bsr/commerce-inventory-summary.json').write_text(json.dumps({'counts':inventory_counts,'methods':sorted(inventory_cases)},indent=2)+'\n')
+          assert inventory_counts=={'tests':len(inventory_expected),'failures':0,'errors':0,'skipped':0} and inventory_cases==inventory_expected,(inventory_counts,inventory_cases)
+          print('Independent commerce selected suite:',counts['tests']+inventory_counts['tests'],'PASS')
           PY
       - name: Publish non-secret independent evidence summary
         if: always()

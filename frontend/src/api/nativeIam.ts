@@ -82,8 +82,8 @@ export type BuyerLine={orderLineId:string;title:string;quantity:number;unitPrice
 export type BuyerDetail=BuyerOrder & {publicRef:string;rowVersion:number;totalAmount:number;currency:string;lines:BuyerLine[]};
 export type ReturnSummary={tenantId:string;returnId:string;orderId:string;warehouseId:string;state:string;rowVersion:number;reasonCode:string;policyVersion:string;createdAt:string};
 export type StaffReturnDetail={summary:ReturnSummary;lines:{orderLineId:string;quantity:number}[];events:{eventType:string;occurredAt:string}[]};
-export type ReturnCommand={kind:'review'|'approve'|'reject'}|{kind:'receive';proof:string}|{kind:'inspect';disposition:'RESTOCK'|'WRITE_OFF'|'QUARANTINE';evidence:string}|{kind:'post'};
-export type ReturnResult={returnId:string;state:string;rowVersion:number;evidenceId:string};
+export type ReturnCommand={kind:'review'|'approve'|'reject'}|{kind:'receive';proof:string}|{kind:'inspect';disposition:'RESTOCK'|'WRITE_OFF'|'QUARANTINE';evidence:string}|{kind:'post'}|{kind:'resolve';action:'RESTOCK'|'DISPOSE';evidence:string};
+export type ReturnResult={returnId:string;state:string;rowVersion:number;evidenceId:string;stockMovementId?:string|null};
 export const returnStates=Object.freeze(['REQUESTED','UNDER_REVIEW','APPROVED','REJECTED','AWAITING_RECEIPT','RECEIVED','INSPECTED','RESTOCKED','DISPOSED','QUARANTINED','CANCELLED_BY_BUYER']);
 export type BuyerReference={publicRef:string;generation:number;rowVersion:number;issuedAt:string};
 export type BuyerProof={rawProof:string;expiresAt:string;generation:number};
@@ -826,12 +826,19 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       }else if(command.kind==='inspect'){
         if(!warehouse||old.state!=='RECEIVED'||!['RESTOCK','WRITE_OFF','QUARANTINE'].includes(command.disposition)||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/.test(command.evidence))throw new IamFailure('invalid');
         targets=['INSPECTED'];body.disposition=command.disposition;body.evidence=command.evidence;
+      }else if(command.kind==='resolve'){
+        if(!warehouse||old.state!=='QUARANTINED'||!['RESTOCK','DISPOSE'].includes(command.action)||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$/.test(command.evidence))throw new IamFailure('invalid');
+        targets=[command.action==='RESTOCK'?'RESTOCKED':'DISPOSED'];body.action=command.action;body.evidence=command.evidence;
       }else{
         if(!warehouse||old.state!=='INSPECTED')throw new IamFailure('invalid');targets=['RESTOCKED','DISPOSED','QUARANTINED'];
       }
       const base=domainPath(t,'sales/orders').slice(0,-'/orders'.length)+(warehouse?'/warehouses/'+warehouse:'')+'/returns/'+old.returnId;
       return exclusive(async()=>{
-        const v=await json(await post(base+'/'+command.kind,200,body),true);
+        const v=await json(await post(base+'/'+(command.kind==='resolve'?'quarantine/resolve':command.kind),200,body),true);
+        if(command.kind==='resolve'){
+          if(!isObject(v)||v.returnId!==old.returnId||v.state!==targets[0]||v.version!==old.rowVersion+1||!isUuid(v.resolutionId)||(command.action==='RESTOCK'?!isUuid(v.stockMovementId):v.stockMovementId!==null))throw new IamFailure('unknown-outcome');
+          return {returnId:old.returnId,state:targets[0]!,rowVersion:old.rowVersion+1,evidenceId:v.resolutionId,stockMovementId:v.stockMovementId as string|null};
+        }
         if(!isObject(v)||v.returnId!==old.returnId||typeof v.state!=='string'||!targets.includes(v.state)||seller&&(v.tenantId!==t||v.rowVersion!==old.rowVersion+increment||!isUuid(v.decisionEventId))||!seller&&(v.version!==old.rowVersion+increment||!isUuid(v.evidenceId)))throw new IamFailure('unknown-outcome');
         return {returnId:old.returnId,state:v.state,rowVersion:old.rowVersion+increment,evidenceId:(seller?v.decisionEventId:v.evidenceId) as string};
       });
