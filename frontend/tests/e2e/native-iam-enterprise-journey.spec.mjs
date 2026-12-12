@@ -33,7 +33,7 @@ async function choose(page,name){
   await expect(page.getByTestId('selected-tenant')).toContainText(name);
 }
 test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout',async({browser,baseURL})=>{
-  test.setTimeout(300000);
+  test.setTimeout(360000);
   if(!baseURL||new URL(baseURL).protocol!=='https:')throw Error('HTTPS required');
   const password=process.env.RM_FE_IAM_PASSWORD,kato=process.env.RM_FE_IAM_KATO;
   if(!password||!kato)throw Error('Disposable fixtures required');
@@ -76,7 +76,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(owner.getByText('Browser Worker · BROWSER_WORKER',{exact:true})).toBeVisible();
     await button(owner,'Открыть полномочия').click();
     const matrix=owner.getByRole('region',{name:'Матрица полномочий'});
-    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','CATALOG_PUBLISH','STOREFRONT_OFFER_MANAGE','STOREFRONT_OFFER_PUBLISH','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
+    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','CATALOG_READ','CATALOG_WRITE','CATALOG_PRICE_MANAGE','CATALOG_PUBLISH','STOREFRONT_OFFER_MANAGE','STOREFRONT_OFFER_PUBLISH','CRM_PII_READ','SALES_ORDER_READ','SALES_ORDER_CREATE','SALES_ORDER_CONFIRM','SALES_ORDER_CANCEL','INVENTORY_STOCK_READ','INVENTORY_RECEIVE','INVENTORY_RESERVE','INVENTORY_RELEASE','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
       await matrix.getByRole('checkbox',{name:permission,exact:true}).check();
       await expect(matrix.getByRole('checkbox',{name:permission,exact:true})).toBeChecked();
     }
@@ -210,7 +210,77 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(qr,'Перевыпустить QR reference').click();
     await expect(qr).toContainText('ACTIVE · поколение 2');
     expect(await link.getAttribute('href')).not.toBe(first);
-    // Management acceptance only; separate public gate and anonymous projection remain unqualified.
+    // Anonymous context: no owner cookies, same trusted CA, old generation must fail.
+    const activeHtml=await qr.getByRole('link',{name:'Открыть публичную HTML-карточку'}).getAttribute('href');
+    const anonymous=await browser.newContext({ignoreHTTPSErrors:false});
+    try{
+      const visitor=await anonymous.newPage();
+      await visitor.goto(new URL(activeHtml,owner.url()).href);
+      await expect(visitor.getByRole('main',{name:'Публичная карточка предложения'})).toContainText('Browser Product');
+      await expect(visitor.getByRole('main')).toContainText('125.5 KZT');
+      expect((await anonymous.cookies()).some(c=>c.name==='__Host-rm-session')).toBe(false);
+      const oldRef=new URL(first,owner.url()).pathname.split('/').at(-1);
+      await visitor.goto(new URL('#public-offer/'+oldRef,owner.url()).href);
+      // A fragment change clears the previous view; reload mounts the requested reference.
+      await visitor.reload();
+      await expect(visitor.getByRole('alert')).toContainText('Предложение недоступно.');
+    }finally{await anonymous.close();}
+    // The native tenant creation already invokes owner readiness (DEK/currency).
+    // Contact write through React, synthetic CI data only.
+    await button(owner,'CRM — Клиенты').click();
+    await button(crm,'Открыть компанию').click();
+    const contacts=crm.getByRole('region',{name:'Контакты клиента'});
+    const newContact=contacts.getByRole('form',{name:'Создание контакта'});
+    await newContact.getByLabel('Имя',{exact:true}).fill('Browser Contact');
+    await newContact.getByLabel('Email',{exact:true}).fill('browser-buyer@example.test');
+    await button(newContact,'Добавить контакт').click();
+    await expect(contacts).toContainText('Browser Contact');
+    // Owner's own warehouse scope is explicitly assigned through existing IAM API as setup.
+    const ownerId=(await call(owner,'iam/me/profile')).body.userId;
+    expect(typeof ownerId==='string').toBe(true);
+    expect((await call(owner,iam+'warehouses/'+warehouse.body.id+'/staff/'+ownerId,'PUT')).status).toBe(204);
+    await button(owner,'Inventory — Склад').click();
+    const stock=owner.getByRole('region',{name:'Складские остатки'});
+    await button(stock,'Загрузить разрешённые склады и товары').click();
+    const receipt=stock.getByRole('form',{name:'Новый приход'});
+    await receipt.getByLabel('Склад',{exact:true}).selectOption({label:'Browser Warehouse'});
+    await receipt.getByLabel('Товар',{exact:true}).selectOption({label:'BROWSER-SKU-1'});
+    await receipt.getByLabel('Количество',{exact:true}).fill('10');
+    await button(receipt,'Оформить приход').click();
+    await expect(stock.getByRole('region',{name:'Карточка прихода'})).toContainText('0 + 10 → 10');
+    await expect(stock.getByRole('region',{name:'Позиция склада'})).toContainText('На руках 10 · Резерв 0 · Доступно 10');
+    await button(owner,'Sales — Заказы').click();
+    const sales=owner.getByRole('region',{name:'Заказы',exact:true});
+    const manual=sales.getByRole('region',{name:'Ручной заказ'});
+    await button(manual,'Загрузить клиентов и товары').click();
+    await button(manual,'Browser Customer Updated LLP').click();
+    await button(manual,'BROWSER-SKU-1').click();
+    const orderForm=manual.getByRole('form',{name:'Создание ручного заказа'});
+    await orderForm.getByLabel('Количество заказа').fill('2');
+    await button(orderForm,'Создать ручной заказ').click();
+    const orderCard=sales.getByRole('region',{name:'Карточка заказа'});
+    await expect(orderCard).toContainText('PLACED');
+    await expect(orderCard).toContainText('2 × 125.5 KZT');
+    await button(sales,'Загрузить склады заказа').click();
+    await button(sales,'Подтвердить заказ на Browser Warehouse').click();
+    await expect(orderCard).toContainText('CONFIRMED');
+    const reservations=sales.getByRole('region',{name:'Резервы заказа'});
+    await expect(reservations).toContainText('· 2 · ACTIVE ·');
+    await button(sales,'Загрузить склады заказа').click();
+    await button(sales,'Очередь комплектации Browser Warehouse').click();
+    await expect(sales.getByRole('region',{name:'Очередь комплектации'})).toContainText('CONFIRMED');
+    const orderId=await orderCard.getByRole('heading',{level:4}).innerText();
+    const reserved=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(reserved.status).toBe(200);
+    expect(reserved.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
+    owner.once('dialog',dialog=>dialog.accept());
+    await button(sales,'Отменить заказ').click();
+    await expect(orderCard).toContainText('CANCELLED');
+    await expect(reservations).toContainText('· 2 · RELEASED ·');
+    const released=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
+    expect(released.status).toBe(200);
+    expect(released.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===0&&r.available===10)).toBe(true);
+    expect((await call(owner,'tenants/'+tenant+'/sales/orders/'+orderId)).body.order.status).toBe('CANCELLED');
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();

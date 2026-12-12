@@ -268,3 +268,31 @@ test('sales order detail excludes unrelated buyer data and rejects foreign id',a
  assert.equal((await client.order(id,org)).order.buyerEmail,undefined);
  await assert.rejects(client.order(id,org),{kind:'invalid-response'});
 });
+
+test('manual order sends selected contact and offer versions with request key',async()=>{
+ const {client,calls}=fixture([csrf(),json({order:{orderId:org,tenantId:id,status:'PLACED'}})]);
+ assert.equal(await client.createManualOrder(id,id,org,3,{offerId:org,quantity:2,expectedOfferVersion:4},'stable-key'),org);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{customerId:id,contactId:org,expectedContactVersion:3,requestKey:'stable-key',lines:[{offerId:org,quantity:2,expectedOfferVersion:4}]});
+});
+test('sales commands verify status and reserve receipt, do not use invented version payload',async()=>{
+ const order={id:org,status:'PLACED',totalAmount:12,currency:'KZT',createdAt:taskFixture.dueAt,rowVersion:0};
+ const {client,calls}=fixture([csrf(),json({orderId:org,status:'CONFIRMED',affectedLines:1}),csrf(),json({orderId:org,status:'CANCELLED',affectedLines:1})]);
+ await client.changeOrder(id,order,'confirm',id);
+ await client.changeOrder(id,{...order,status:'CONFIRMED'},'cancel',null);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{warehouseId:id});
+ assert.equal(calls[3].init.body,undefined);
+});
+test('reservation list validates order and tenant rather than trusting selected filter',async()=>{
+ const r={id:org,tenantId:id,orderId:org,orderLineId:id,locationId:org,itemId:id,quantity:2,state:'ACTIVE',createdAt:taskFixture.dueAt,updatedAt:taskFixture.dueAt};
+ const page=items=>({items,page:0,size:20,totalElements:items.length,totalPages:1});
+ const {client}=fixture([json(page([r])),json(page([{...r,orderId:id}]))]);
+ assert.equal((await client.orderReservations(id,org)).items[0].quantity,2);
+ await assert.rejects(client.orderReservations(id,org),{kind:'invalid-response'});
+});
+test('picking queue is warehouse-scoped and rejects terminal orders',async()=>{
+ const row={orderId:org,status:'CONFIRMED',rowVersion:1,generation:0,assignee:null};
+ const {client,calls}=fixture([json([row]),json([{...row,status:'COMPLETED'}])]);
+ assert.equal((await client.pickingQueue(id,org))[0].orderId,org);
+ assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/sales/warehouses/'+org+'/picking/queue?page=0&size=20');
+ await assert.rejects(client.pickingQueue(id,org),{kind:'invalid-response'});
+});

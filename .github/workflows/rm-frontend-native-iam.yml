@@ -162,7 +162,7 @@ jobs:
           set -euo pipefail
           tls="$RUNNER_TEMP/rm-fe-iam-tls"
           export RM_FE_IAM_KATO="$(cat target/rm-fe-iam-kato.txt)"
-          java -jar target/rm-0.0.1-SNAPSHOT.jar --spring.profiles.active=test,frontend-smoke --server.address=127.0.0.1 --server.ssl.enabled=true --server.ssl.key-store="$tls/server.p12" --server.ssl.key-store-type=PKCS12 --server.ssl.key-store-password=rm-ci-disposable --rm.security.native.qualification-enabled=true > "$RUNNER_TEMP/rm-fe-iam-server.log" 2>&1 &
+          java -jar target/rm-0.0.1-SNAPSHOT.jar --spring.profiles.active=test,frontend-smoke --server.address=127.0.0.1 --server.ssl.enabled=true --server.ssl.key-store="$tls/server.p12" --server.ssl.key-store-type=PKCS12 --server.ssl.key-store-password=rm-ci-disposable --rm.security.native.qualification-enabled=true --rm.security.public-storefront.qualification-enabled=true > "$RUNNER_TEMP/rm-fe-iam-server.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 120); do

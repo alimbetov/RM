@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, CatalogKind, CatalogItem, CatalogFilter, CatalogDetails, CatalogGroup, CatalogPrice, CatalogDraft, CatalogChange, CatalogEvent, Storefront, StoreOffer, OfferQr, KatoRegion, ContractRow, ContractChange, StockPosition, Receipt, OrderSummary, OrderDetail, OrderState, OrderEvent, Reservation, PickingQueueRow, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'|'katoRegions'|'saveCustomerRegion'|'contracts'|'createContract'|'contract'|'taskQueue'|'catalog'|'catalogDetail'|'catalogPrices'|'catalogGroups'|'createCatalog'|'createRootGroup'|'catalogGroup'|'addCatalogPrice'|'catalogHistory'|'changeCatalog'|'assignCatalogGroup'|'storefronts'|'createStorefront'|'changeStorefront'|'storeOffers'|'storeOffer'|'createStoreOffer'|'changeStoreOffer'|'offerQrStatus'|'changeOfferQr'|'changeContract'|'stock'|'stockPosition'|'receipts'|'receipt'|'receiveStock'|'orders'|'order'|'orderEvents'|'createManualOrder'|'orderReservations'|'changeOrder'|'pickingQueue'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -22,7 +22,10 @@ type TaskView=Readonly<{kind:'tasks';permissions:readonly string[];items:readonl
 type StoreView=Readonly<{store:Readonly<Storefront>|null;offers:ReadPage<StoreOffer>;offer:Readonly<StoreOffer>|null;qr:Readonly<OfferQr>|null}>;
 type CatalogView=Readonly<{kind:'catalog';permissions:readonly string[];list:ReadPage<CatalogItem>;filter:Readonly<CatalogFilter>;detail:Readonly<CatalogDetails>|null;prices:ReadPage<CatalogPrice>|null;groups:ReadPage<CatalogGroup>|null;groupKind:CatalogKind;asOf:string;history:readonly Readonly<CatalogEvent>[];store:StoreView|null;confirmed:boolean}>;
 type InventoryView=Readonly<{kind:'inventory';permissions:readonly string[];list:ReadPage<StockPosition>;availableOnly:boolean;detail:Readonly<StockPosition>|null;receipts:ReadPage<Receipt>|null;receipt:Readonly<Receipt>|null;warehouses:ReadPage<Warehouse>|null;products:ReadPage<CatalogItem>|null;eligibleLocations:readonly string[];confirmed:boolean}>;
-type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number}>;
+type ManualContact=Readonly<{id:string;name:string|null;rowVersion:number}>;
+type ManualSelector=Readonly<{customers:ReadPage<CustomerSummary>;products:ReadPage<CatalogItem>;customerId:string|null;itemId:string|null;contacts:ReadPage<ManualContact>|null;offers:ReadPage<StoreOffer>|null}>;
+type SalesWarehouse=Readonly<{rows:ReadPage<Warehouse>;eligible:readonly string[]}>;
+type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;confirmed:boolean}>;
 type BusinessView=CrmView|TaskView|CatalogView|InventoryView|SalesView;
 export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
@@ -123,7 +126,7 @@ export function createSessionCoordinator(api:SessionApi) {
       const latest=await api.myAccess(expected.tenantId);if(token!==epoch)return;
       const after=await api.tenants();if(token!==epoch)return;
       const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced);
-      if(!current||!latest.permissions.includes(permission)||(view.kind==='crm'&&(view.detail?.type==='PERSON'||view.contacts!==null)&&!latest.permissions.includes('CRM_PII_READ'))||(view.kind==='tasks'&&view.manager&&!latest.permissions.includes('TASK_MANAGE'))||(view.kind==='catalog'&&view.store!==null&&!latest.permissions.includes('STOREFRONT_OFFER_MANAGE'))||(view.kind==='inventory'&&view.warehouses!==null&&!['ORGANIZATION_LOCATION_READ','CATALOG_READ','TENANT_RBAC_MANAGE','INVENTORY_RECEIVE'].every(p=>latest.permissions.includes(p))))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      if(!current||!latest.permissions.includes(permission)||(view.kind==='crm'&&(view.detail?.type==='PERSON'||view.contacts!==null)&&!latest.permissions.includes('CRM_PII_READ'))||(view.kind==='tasks'&&view.manager&&!latest.permissions.includes('TASK_MANAGE'))||(view.kind==='catalog'&&view.store!==null&&!latest.permissions.includes('STOREFRONT_OFFER_MANAGE'))||(view.kind==='inventory'&&view.warehouses!==null&&!['ORGANIZATION_LOCATION_READ','CATALOG_READ','TENANT_RBAC_MANAGE','INVENTORY_RECEIVE'].every(p=>latest.permissions.includes(p)))||(view.kind==='sales'&&((view.manual!==null&&!manualPermissions.every(p=>latest.permissions.includes(p)))||(view.warehouses!==null&&!warehousePermissions.every(p=>latest.permissions.includes(p)))||(view.reservations!==null&&!latest.permissions.includes('INVENTORY_STOCK_READ')))))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
       publish('selected',after,current,null,null,emptyAdmin,null,null,null,Object.freeze({...view,permissions:Object.freeze([...latest.permissions])}));
     });
   }
@@ -199,6 +202,42 @@ export function createSessionCoordinator(api:SessionApi) {
       }
     }
     return Object.freeze({kind:'inventory',permissions:Object.freeze([...a.permissions]),list:freezePage(list),availableOnly,detail:detail&&Object.freeze({...detail}),receipts:receipts&&freezePage(receipts),receipt:receipt&&Object.freeze({...receipt}),warehouses:warehouses&&freezePage(warehouses),products:products&&freezePage(products),eligibleLocations:Object.freeze(eligibleLocations),confirmed});
+  }
+  const manualPermissions=['SALES_ORDER_CREATE','CRM_READ','CRM_PII_READ','CATALOG_READ','STOREFRONT_OFFER_MANAGE'] as const;
+  const warehousePermissions=['INVENTORY_STOCK_READ','ORGANIZATION_LOCATION_READ','TENANT_RBAC_MANAGE'] as const;
+  async function allReservations(t:string,k:number,id:string):Promise<Reservation[]|null>{
+    const rows:Reservation[]=[];let expectedTotal:number|null=null;
+    for(let p=0;p<100;p++){
+      const v=await api.orderReservations(t,id,p);if(k!==epoch)return null;
+      if(expectedTotal===null)expectedTotal=v.totalElements;
+      if(v.totalElements!==expectedTotal||v.totalPages>100)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+      rows.push(...v.items);
+      if(p+1>=v.totalPages){
+        if(rows.length!==expectedTotal||new Set(rows.map(r=>r.id)).size!==rows.length)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        return rows;
+      }
+    }
+    throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+  }
+  async function salesWarehouses(t:string,k:number,a:EffectiveAccess,page:number):Promise<SalesWarehouse|null>{
+    if(!warehousePermissions.every(p=>a.permissions.includes(p)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+    const actor=await api.myUserId();if(k!==epoch)return null;
+    const rows=await api.warehouses(t,page);if(k!==epoch)return null;
+    const eligible=new Set<string>(),candidates=new Set(rows.items.filter(x=>x.status==='ACTIVE').map(x=>x.id));
+    for(let p=0;p<100;p++){
+      const scopes=await api.memberScopes(t,actor,p);if(k!==epoch)return null;
+      for(const s of scopes.items)if(s.userId===actor&&s.state==='ACTIVE'&&s.warehouseStatus==='ACTIVE'&&candidates.has(s.warehouseId))eligible.add(s.warehouseId);
+      if(p+1>=scopes.totalPages||eligible.size===candidates.size)break;
+    }
+    return Object.freeze({rows:freezePage(rows),eligible:Object.freeze([...eligible])});
+  }
+  async function readSales(t:string,k:number,a:EffectiveAccess,page=0,status?:OrderState,id:string|null=null,eventPage=0,confirmed=false,reservationRead=false):Promise<SalesView|null>{
+    const list=await api.orders(t,page,status);if(k!==epoch)return null;
+    const detail=id?await api.order(t,id):null;if(k!==epoch)return null;
+    const events=detail?await api.orderEvents(t,detail.order.id,eventPage):[];if(k!==epoch)return null;
+    if(reservationRead&&!a.permissions.includes('INVENTORY_STOCK_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+    const reservations=detail&&reservationRead?await allReservations(t,k,detail.order.id):null;if(k!==epoch)return null;
+    return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage,manual:null,warehouses:null,reservations:reservations&&Object.freeze(reservations.map(r=>Object.freeze({...r}))),queue:null,queueWarehouse:null,queuePage:0,confirmed});
   }
   async function guardedWrite<T>(tenantId:string,work:()=>Promise<T>):Promise<T>{
     if(businessUnknown.has(tenantId))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
@@ -689,14 +728,78 @@ export function createSessionCoordinator(api:SessionApi) {
         }catch{uncertain(t);}
       });
     },
-    async loadSales(page=0,status?:OrderState,id:string|null=null,eventPage=0){
+    async loadSales(page=0,status?:OrderState,id:string|null=null,eventPage=0,reservationRead=false){
       const e=state.selected,p=state.business;if(pending||creation||!e||state.phase!=='selected')return;
       if(id&&(p?.kind!=='sales'||!(p.detail?.order.id===id||p.list.items.some(o=>o.id===id))))return;
+      await scopedBusiness(e,'SALES_ORDER_READ',(t,k,a)=>readSales(t,k,a,page,status,id,eventPage,false,reservationRead));
+    },
+    async prepareManualOrder(customerPage=0,productPage=0,customerId:string|null=null,itemId:string|null=null,contactPage=0,offerPage=0){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||businessUnknown.has(e.tenantId))return;
+      if(customerId&&!(p.manual?.customerId===customerId||p.manual?.customers.items.some(c=>c.id===customerId&&c.status==='ACTIVE')))return;
+      if(itemId&&!(p.manual?.itemId===itemId||p.manual?.products.items.some(c=>c.id===itemId&&c.state==='PUBLISHED'&&c.kind==='PRODUCT')))return;
       await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
-        const list=await api.orders(t,page,status);if(k!==epoch)return null;
-        const detail=id?await api.order(t,id):null;if(k!==epoch)return null;
-        const events=detail?await api.orderEvents(t,detail.order.id,eventPage):[];if(k!==epoch)return null;
-        return Object.freeze({kind:'sales',permissions:Object.freeze([...a.permissions]),list:freezePage(list),status,detail:detail&&Object.freeze({order:Object.freeze({...detail.order}),lines:detail.lines.map(l=>Object.freeze({...l}))}),events:Object.freeze(events.map(x=>Object.freeze({...x}))),eventPage});
+        if(!manualPermissions.every(x=>a.permissions.includes(x)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const base=await readSales(t,k,a,p.list.page,p.status);if(k!==epoch||!base)return null;
+        const customers=await api.customers(t,customerPage,{status:'ACTIVE'});if(k!==epoch)return null;
+        const products=await api.catalog(t,productPage,{kind:'PRODUCT',state:'PUBLISHED'});if(k!==epoch)return null;
+        const contacts=customerId?await api.contacts(t,customerId,contactPage):null;if(k!==epoch)return null;
+        const offers=itemId?await api.storeOffers(t,itemId,offerPage):null;if(k!==epoch)return null;
+        // No email or phone in the sales projection; only an eligibility hint from CRM.
+        const manual:ManualSelector=Object.freeze({customers:freezePage(customers),products:freezePage(products),customerId,itemId,contacts:contacts&&freezePage({...contacts,items:contacts.items.filter(c=>c.status==='ACTIVE'&&!!c.email?.trim()).map(c=>({id:c.id,name:c.name,rowVersion:c.rowVersion}))}),offers:offers&&freezePage({...offers,items:offers.items.filter(o=>o.state==='PUBLISHED'&&o.currency==='KZT')})});
+        return Object.freeze({...base,manual});
+      });
+    },
+    async createManualOrder(contactId:string,offerId:string,quantity:number){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||!p.manual||businessUnknown.has(e.tenantId))return;
+      const m=p.manual,customer=m.customerId,item=m.itemId,contact=m.contacts?.items.find(c=>c.id===contactId),offer=m.offers?.items.find(o=>o.id===offerId);
+      if(!customer||!item||!contact||!offer||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000)return;
+      const key=crypto.randomUUID();
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        if(!manualPermissions.every(x=>a.permissions.includes(x)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const freshCustomer=await api.customers(t,m.customers.page,{status:'ACTIVE'});if(k!==epoch)return null;
+        const freshContacts=await api.contacts(t,customer,m.contacts!.page);if(k!==epoch)return null;
+        const freshItem=await api.catalogDetail(t,item,new Date().toISOString());if(k!==epoch)return null;
+        const freshOffer=await api.storeOffer(t,item,offer.id);if(k!==epoch)return null;
+        const storefronts=await api.storefronts(t);if(k!==epoch)return null;
+        if(!freshCustomer.items.some(c=>c.id===customer&&c.status==='ACTIVE')||!freshContacts.items.some(c=>c.id===contact.id&&c.status==='ACTIVE'&&!!c.email?.trim()&&c.rowVersion===contact.rowVersion)||freshItem.item.kind!=='PRODUCT'||freshItem.item.state!=='PUBLISHED'||freshOffer.state!=='PUBLISHED'||freshOffer.currency!=='KZT'||freshOffer.rowVersion!==offer.rowVersion||freshOffer.unitPrice!==offer.unitPrice||!storefronts.some(s=>s.state==='PUBLISHED'))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const id=await guardedWrite(t,()=>api.createManualOrder(t,customer,contact.id,contact.rowVersion,{offerId:offer.id,quantity,expectedOfferVersion:offer.rowVersion},key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readSales(t,k,a,0,undefined,id,0,true);
+          if(!v?.detail||v.detail.order.status!=='PLACED'||v.detail.lines.length!==1||v.detail.lines[0].offerId!==offer.id||v.detail.lines[0].catalogItemId!==item||v.detail.lines[0].quantity!==quantity||v.detail.lines[0].unitPriceSnapshot!==offer.unitPrice||v.detail.lines[0].currency!=='KZT')uncertain(t);
+          return v;
+        }catch{uncertain(t);}
+      });
+    },
+    async loadSalesWarehouses(page=0,queueWarehouse:string|null=null,queuePage=0){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales')return;
+      if(queueWarehouse&&!p.warehouses?.eligible.includes(queueWarehouse))return;
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        const base=await readSales(t,k,a,p.list.page,p.status,p.detail?.order.id??null,p.eventPage,false,p.reservations!==null);if(k!==epoch||!base)return null;
+        const warehouses=await salesWarehouses(t,k,a,page);if(k!==epoch||!warehouses)return null;
+        if(queueWarehouse&&!warehouses.eligible.includes(queueWarehouse))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const queue=queueWarehouse?await api.pickingQueue(t,queueWarehouse,queuePage):null;if(k!==epoch)return null;
+        return Object.freeze({...base,warehouses,queue:queue&&Object.freeze(queue.map(q=>Object.freeze({...q}))),queueWarehouse,queuePage});
+      });
+    },
+    async changeOrder(action:'confirm'|'cancel',warehouse:string|null=null){
+      const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||!p.detail||businessUnknown.has(e.tenantId))return;
+      const old=p.detail.order;
+      if(action==='confirm'&&(old.status!=='PLACED'||!warehouse||!p.warehouses?.eligible.includes(warehouse))||action==='cancel'&&(!['PLACED','CONFIRMED'].includes(old.status)||warehouse!==null))return;
+      await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('INVENTORY_STOCK_READ')||!(action==='confirm'?['SALES_ORDER_CONFIRM','INVENTORY_RESERVE']:['SALES_ORDER_CANCEL','INVENTORY_RELEASE']).every(x=>a.permissions.includes(x)))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.order(t,old.id);if(k!==epoch)return null;
+        if(fresh.order.rowVersion!==old.rowVersion||fresh.order.status!==old.status)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        if(action==='confirm'){const wh=await salesWarehouses(t,k,a,p.warehouses!.rows.page);if(k!==epoch||!wh)return null;if(!wh.eligible.includes(warehouse!))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});}
+        const before=await allReservations(t,k,old.id);if(k!==epoch||!before)return null;
+        if(old.status==='PLACED'&&before.length!==0||old.status==='CONFIRMED'&&(before.length!==fresh.lines.length||before.some(r=>r.state!=='ACTIVE')))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const count=await guardedWrite(t,()=>api.changeOrder(t,old,action,warehouse));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{
+          const v=await readSales(t,k,a,0,undefined,old.id,0,true,true);
+          if(!v?.detail||!v.reservations||v.detail.order.status!==(action==='confirm'?'CONFIRMED':'CANCELLED'))uncertain(t);
+          const rows=v!.reservations!;
+          if(action==='confirm'&&(count!==fresh.lines.length||rows.length!==fresh.lines.length||fresh.lines.some(l=>rows.filter(r=>r.orderLineId===l.id&&r.itemId===l.catalogItemId&&r.quantity===l.quantity&&r.locationId===warehouse&&r.state==='ACTIVE').length!==1)))uncertain(t);
+          if(action==='cancel'&&(count!==before.length||rows.length!==before.length||before.some(b=>!rows.some(r=>r.id===b.id&&r.orderLineId===b.orderLineId&&r.itemId===b.itemId&&r.locationId===b.locationId&&r.quantity===b.quantity&&r.state==='RELEASED'))))uncertain(t);
+          return v;
+        }catch{uncertain(t);}
       });
     },
     async select(tenantId:string){
