@@ -9,6 +9,19 @@ export type Invitation = {invitationId:string;tenantId:string;userId:string;gene
 export type Member = {userId:string;membershipRole:string;status:string};
 export type MemberRow = Member & {joinedAt:string;rowVersion:number};
 export type MemberPage = {items:MemberRow[];page:number;size:number;totalElements:number;totalPages:number};
+export type FunctionalRole = {id:string;code:string;displayName:string;active:boolean};
+export type RoleAssignment = {userId:string;roleId:string;roleCode:string};
+export type EffectiveAccess = {tenantId:string;membershipRole:string;rbacEnforced:boolean;functionalRoles:string[];permissions:string[]};
+export type EmployeeAccess = {userId:string;membershipStatus:string;eligible:boolean;effective:EffectiveAccess|null};
+// Source: DomainPermission.java at 4291b38a08e70e4639e4d86e9f2f55422ae3e0e3. Worker-only and non-delegable management excluded from human grant controls.
+export const grantablePermissions = Object.freeze(["CRM_READ","ORGANIZATION_LOCATION_READ","INVENTORY_STOCK_READ","SALES_ORDER_READ","SALES_ORDER_CREATE","SALES_PROPOSAL_RESPOND","SALES_ORDER_CONFIRM","SALES_ORDER_CANCEL","SALES_ORDER_FULFILL","SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST","SALES_PACKAGING_MANAGE","INVENTORY_RECEIVE","INVENTORY_ADJUST","INVENTORY_RESERVE","INVENTORY_RELEASE","INVENTORY_FULFILL","CRM_PII_READ","CRM_WRITE","ORGANIZATION_LOCATION_WRITE","INVENTORY_SETTINGS_MANAGE","FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE","CATALOG_READ","CATALOG_WRITE","CATALOG_PRICE_MANAGE","CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","TASK_READ","TASK_MANAGE","TASK_EXECUTE","REPORT_READ","REPORT_GENERATE","REPORT_AUDIENCE_MANAGE","REPORT_RETENTION_MANAGE","EVT_PREVIEW","EVT_POLICY_MANAGE","EVT_SIMULATE","EVT_INAPP_QUALIFY","EVT_INBOX_READ","EVT_OBSERVE"]);
+const knownPermissions = new Set(["TENANT_RBAC_MANAGE","CRM_READ","ORGANIZATION_LOCATION_READ","INVENTORY_STOCK_READ","SALES_ORDER_READ","SALES_ORDER_CREATE","SALES_PROPOSAL_RESPOND","SALES_ORDER_CONFIRM","SALES_ORDER_CANCEL","SALES_ORDER_FULFILL","SALES_RETURN_REVIEW","SALES_RETURN_RECEIVE","SALES_RETURN_INSPECT","SALES_RETURN_POST","SALES_PACKAGING_MANAGE","INVENTORY_RECEIVE","INVENTORY_ADJUST","INVENTORY_RESERVE","INVENTORY_RELEASE","INVENTORY_FULFILL","CRM_PII_READ","CRM_WRITE","ORGANIZATION_LOCATION_WRITE","INVENTORY_SETTINGS_MANAGE","FILES_UPLOAD","FILES_READ","FILES_ATTACH","FILES_DETACH","FILES_DELETE","CATALOG_READ","CATALOG_WRITE","CATALOG_PRICE_MANAGE","CATALOG_PUBLISH","STOREFRONT_OFFER_MANAGE","STOREFRONT_OFFER_PUBLISH","TASK_READ","TASK_MANAGE","TASK_EXECUTE","REPORT_READ","REPORT_GENERATE","REPORT_AUDIENCE_MANAGE","REPORT_RETENTION_MANAGE","EVT_PREVIEW","EVT_POLICY_MANAGE","EVT_SIMULATE","EVT_INAPP_QUALIFY","EVT_INBOX_READ","EVT_WORKER_DISCOVER","EVT_OBSERVE"]);
+export type RoleCommand =
+ | {kind:'create';code:string;displayName:string}
+ | {kind:'active';roleId:string;active:boolean}
+ | {kind:'permission';roleId:string;permission:string;grant:boolean}
+ | {kind:'assignment';roleId:string;userId:string;grant:boolean}
+ | {kind:'own';roleId:string;grant:boolean};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -32,6 +45,26 @@ function invitation(x:unknown):Invitation|null{
   if(!isObject(x)||!isUuid(x.invitationId)||!isUuid(x.tenantId)||!isUuid(x.userId)||!integer(x.generation,1)||!integer(x.rowVersion)||x.status!=='PENDING'||!dateTime(x.createdAt)||!dateTime(x.expiresAt)||!(x.decidedAt===null||dateTime(x.decidedAt)))return null;
   return {invitationId:x.invitationId,tenantId:x.tenantId,userId:x.userId,generation:x.generation,status:x.status,rowVersion:x.rowVersion,createdAt:x.createdAt,decidedAt:x.decidedAt,expiresAt:x.expiresAt};
 }
+function role(x:unknown):FunctionalRole|null{
+  if(!isObject(x)||!isUuid(x.id)||typeof x.code!=='string'||! /^[A-Z][A-Z0-9_]{2,63}$/.test(x.code)||typeof x.displayName!=='string'||typeof x.active!=='boolean')return null;
+  return {id:x.id,code:x.code,displayName:x.displayName,active:x.active};
+}
+function assignment(x:unknown):RoleAssignment|null{
+  if(!isObject(x)||!isUuid(x.userId)||!isUuid(x.roleId)||typeof x.roleCode!=='string')return null;
+  return {userId:x.userId,roleId:x.roleId,roleCode:x.roleCode};
+}
+function strings(x:unknown):x is string[]{return Array.isArray(x)&&x.every(v=>typeof v==='string')&&new Set(x).size===x.length}
+function effective(x:unknown,tenantId:string):EffectiveAccess|null{
+  if(!isObject(x)||x.tenantId!==tenantId||typeof x.membershipRole!=='string'||typeof x.rbacEnforced!=='boolean'||!strings(x.functionalRoles)||!strings(x.permissions)||!x.permissions.every(p=>knownPermissions.has(p)))return null;
+  return {tenantId,membershipRole:x.membershipRole,rbacEnforced:x.rbacEnforced,functionalRoles:[...x.functionalRoles],permissions:[...x.permissions]};
+}
+function parsedList<T>(x:unknown,parse:(v:unknown)=>T|null,key:(v:T)=>string):T[]{
+  if(!Array.isArray(x))throw new IamFailure('invalid-response');
+  const out:T[]=[];
+  for(const item of x){const value=parse(item);if(value===null)throw new IamFailure('invalid-response');out.push(value);}
+  if(new Set(out.map(key)).size!==out.length)throw new IamFailure('invalid-response');
+  return out;
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -41,21 +74,21 @@ function statusKind(status:number,mutation:boolean):IamFailureKind {
 }
 export function createNativeIamCandidate(location:URL,transport:typeof fetch=fetch) {
   const base=iamBase(location);
-  async function request(path:string,method:'GET'|'POST',expected:number,body?:unknown,csrf?:string,signal?:AbortSignal):Promise<Response> {
+  async function request(path:string,method:'GET'|'POST'|'PUT'|'DELETE',expected:number,body?:unknown,csrf?:string,signal?:AbortSignal):Promise<Response> {
     const headers:Record<string,string>={Accept:'application/json'};
     if(csrf)headers['X-RM-CSRF']=csrf;
     if(body!==undefined)headers['Content-Type']='application/json';
     let r:Response;
     try {r=await transport((path.startsWith('tenants/')?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
-    catch {throw new IamFailure(method==='POST'?'unknown-outcome':'unavailable');}
-    if(r.status!==expected)throw new IamFailure(r.ok?(method==='POST'?'unknown-outcome':'invalid-response'):statusKind(r.status,method==='POST'),r.status);
+    catch {throw new IamFailure(method!=='GET'?'unknown-outcome':'unavailable');}
+    if(r.status!==expected)throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status);
     return r;
   }
   async function json(r:Response,mutation=false):Promise<unknown>{try{return await r.json()}catch{throw new IamFailure(mutation?'unknown-outcome':'invalid-response',r.status)}}
-  async function post(path:string,status:number,body?:unknown,signal?:AbortSignal){
+  async function post(path:string,status:number,body?:unknown,signal?:AbortSignal,method:'POST'|'PUT'|'DELETE'='POST'){
     const csrf=await json(await request('auth/csrf','GET',200,undefined,undefined,signal));
     if(!isObject(csrf)||csrf.headerName!=='X-RM-CSRF'||typeof csrf.token!=='string'||!csrf.token.trim())throw new IamFailure('invalid-response');
-    return request(path,'POST',status,body,csrf.token,signal);
+    return request(path,method,status,body,csrf.token,signal);
   }
   let busy=false;
   async function exclusive<T>(work:()=>Promise<T>):Promise<T>{
@@ -76,7 +109,52 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!isUuid(tenantId))throw new IamFailure('invalid');
     return 'tenants/'+tenantId+'/iam/';
   }
+  function rolePath(tenantId:string,roleId:string):string{
+    if(!isUuid(roleId))throw new IamFailure('invalid');
+    return tenantPath(tenantId)+'roles/'+roleId;
+  }
   return {
+    async roles(tenantId:string,signal?:AbortSignal):Promise<FunctionalRole[]>{
+      return parsedList(await json(await request(tenantPath(tenantId)+'roles','GET',200,undefined,undefined,signal)),role,r=>r.id);
+    },
+    async roleAssignments(tenantId:string,signal?:AbortSignal):Promise<RoleAssignment[]>{
+      return parsedList(await json(await request(tenantPath(tenantId)+'roles/assignments','GET',200,undefined,undefined,signal)),assignment,a=>a.roleId+'/'+a.userId);
+    },
+    async rolePermissions(tenantId:string,roleId:string,signal?:AbortSignal):Promise<string[]>{
+      const v=await json(await request(rolePath(tenantId,roleId)+'/permissions','GET',200,undefined,undefined,signal));
+      if(!strings(v)||!v.every(p=>knownPermissions.has(p)))throw new IamFailure('invalid-response');
+      return v;
+    },
+    async myAccess(tenantId:string,signal?:AbortSignal):Promise<EffectiveAccess>{
+      const value=effective(await json(await request(tenantPath(tenantId)+'me/access','GET',200,undefined,undefined,signal)),tenantId);
+      if(!value)throw new IamFailure('invalid-response');return value;
+    },
+    async employeeAccess(tenantId:string,userId:string,signal?:AbortSignal):Promise<EmployeeAccess>{
+      if(!isUuid(userId))throw new IamFailure('invalid');
+      const v=await json(await request(tenantPath(tenantId)+'members/'+userId+'/effective-access','GET',200,undefined,undefined,signal));
+      if(!isObject(v)||v.userId!==userId||typeof v.membershipStatus!=='string'||typeof v.eligible!=='boolean')throw new IamFailure('invalid-response');
+      const access=effective(v.effective,tenantId);
+      if(v.eligible?!access:v.effective!==null)throw new IamFailure('invalid-response');
+      return {userId,membershipStatus:v.membershipStatus,eligible:v.eligible,effective:access};
+    },
+    async roleCommand(tenantId:string,c:RoleCommand,signal?:AbortSignal):Promise<void>{
+      if(c.kind==='create'){
+        if(!/^[A-Z][A-Z0-9_]{2,63}$/.test(c.code)||!c.displayName.trim()||c.displayName.length>120)throw new IamFailure('invalid');
+        await exclusive(async()=>{
+          const v=role(await json(await post(tenantPath(tenantId)+'roles',200,{code:c.code,displayName:c.displayName.trim()},signal),true));
+          if(!v||v.code!==c.code||v.displayName!==c.displayName.trim()||!v.active)throw new IamFailure('unknown-outcome');
+        });return;
+      }
+      const path=rolePath(tenantId,c.roleId);
+      if(c.kind==='active'){if(typeof c.active!=='boolean')throw new IamFailure('invalid');await exclusive(()=>post(path+'/active',204,{active:c.active},signal,'PUT'));return;}
+      if(typeof c.grant!=='boolean')throw new IamFailure('invalid');
+      let suffix:string;
+      if(c.kind==='permission'){if(!grantablePermissions.includes(c.permission))throw new IamFailure('invalid');suffix='/permissions/'+c.permission;}
+      else if(c.kind==='assignment'){if(!isUuid(c.userId))throw new IamFailure('invalid');suffix='/members/'+c.userId;}
+      else if(c.kind==='own'){suffix='/own-working-role';}
+      else throw new IamFailure('invalid');
+      await exclusive(()=>post(path+suffix,204,undefined,signal,c.grant?'PUT':'DELETE'));
+    },
     async invitations(signal?:AbortSignal):Promise<Invitation[]>{
       const v=await json(await request('me/invitations/versioned','GET',200,undefined,undefined,signal));
       if(!Array.isArray(v))throw new IamFailure('invalid-response');

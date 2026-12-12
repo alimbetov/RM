@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
-import { createNativeIamCandidate } from '../api/nativeIam';
+import { createNativeIamCandidate, grantablePermissions } from '../api/nativeIam';
 import type { IdentityAction } from './coordinator';
 import { createSessionCoordinator, qualificationEnabled } from './coordinator';
 
@@ -136,6 +136,43 @@ export function QualificationApp() {
         </>}
       </section>
     </section>}
+    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Роли и эффективный доступ">
+      <h2>Роли и полномочия</h2>
+      <button disabled={state.busy} onClick={()=>void session.loadRbac()}>Загрузить полномочия</button>
+      {state.rbac?.my&&<section data-view-id="ORG-P12" aria-label="Мой эффективный доступ">
+        <h3>Мой эффективный доступ</h3><p>{state.rbac.my.membershipRole} · RBAC: {state.rbac.my.rbacEnforced?'включён':'выключен'}</p>
+        <p>Роли: {state.rbac.my.functionalRoles.join(', ')||'нет'}</p>
+        <p>Полномочия: {state.rbac.my.permissions.join(', ')||'нет'}</p><p>Снимок сервера не заменяет проверку конкретной операции и складской области.</p>
+      </section>}
+      {state.rbac?.my?.permissions.includes('TENANT_RBAC_MANAGE')&&<>
+        {state.rbac.result&&<p role="status">Изменение подтверждено повторным чтением.</p>}
+        <section data-view-id="ORG-P10" aria-label="Функциональные роли">
+          <h3>Функциональные роли</h3>
+          <form onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);void session.changeRole({kind:'create',code:String(d.get('code')??''),displayName:String(d.get('displayName')??'')});f.reset();}}>
+            <label className="rm-field">Код роли<input name="code" required pattern="[A-Z][A-Z0-9_]{2,63}" maxLength={64}/></label>
+            <label className="rm-field">Название роли<input name="displayName" required maxLength={120}/></label><button type="submit">Создать роль</button>
+          </form>
+          {state.rbac.roles.map(r=><div key={r.id} className="rm-panel"><strong>{r.displayName} · {r.code}</strong><p>{r.active?'Активна':'Неактивна'}</p>
+            <button onClick={()=>void session.loadRbac(r.id,null,state.rbac?.members?.page??0)}>Открыть полномочия</button>
+            <button onClick={()=>void session.changeRole({kind:'active',roleId:r.id,active:!r.active})}>{r.active?'Деактивировать':'Активировать'}</button>
+            {r.active&&<><button onClick={()=>void session.changeRole({kind:'own',roleId:r.id,grant:true})}>Назначить себе рабочую роль</button><button onClick={()=>void session.changeRole({kind:'own',roleId:r.id,grant:false})}>Снять свою рабочую роль</button></>}
+          </div>)}
+        </section>
+        {state.rbac.roleId&&<section data-view-id="ORG-P11" aria-label="Матрица полномочий">
+          <h3>Матрица полномочий</h3><p>{state.rbac.roles.find(r=>r.id===state.rbac?.roleId)?.displayName}</p>
+          {grantablePermissions.map(p=><label key={p} className="rm-field"><span><input type="checkbox" checked={state.rbac?.grants.includes(p)??false} disabled={!state.rbac?.roles.find(r=>r.id===state.rbac?.roleId)?.active&&!state.rbac?.grants.includes(p)} onChange={e=>{const roleId=state.rbac?.roleId;if(roleId)void session.changeRole({kind:'permission',roleId,permission:p,grant:e.currentTarget.checked});}}/> {p}</span></label>)}
+          <p>Служебные и неделегируемые полномочия не предлагаются к назначению.</p>
+        </section>}
+        <section aria-label="Назначение ролей сотрудникам"><h3>Назначения сотрудникам</h3>
+          {state.rbac.members?.items.map(m=><div className="rm-panel" key={m.userId}><strong>{m.userId}</strong><p>{m.status}</p>
+            <button onClick={()=>void session.loadRbac(state.rbac?.roleId??null,m.userId,state.rbac?.members?.page??0)}>Эффективный доступ сотрудника</button>
+            {state.rbac?.roles.map(r=>{const assigned=state.rbac?.assignments.some(a=>a.userId===m.userId&&a.roleId===r.id)??false;return <label key={r.id} className="rm-field"><span><input type="checkbox" checked={assigned} disabled={m.membershipRole==='OWNER'||(!assigned&&(!r.active||m.status!=='ACTIVE'))} onChange={e=>void session.changeRole({kind:'assignment',roleId:r.id,userId:m.userId,grant:e.currentTarget.checked})}/> {r.displayName}</span></label>})}
+          </div>)}
+          {state.rbac.members&&<><button disabled={state.rbac.members.page===0} onClick={()=>void session.loadRbac(null,null,(state.rbac?.members?.page??0)-1)}>Предыдущая страница</button><button disabled={state.rbac.members.page+1>=state.rbac.members.totalPages} onClick={()=>void session.loadRbac(null,null,(state.rbac?.members?.page??0)+1)}>Следующая страница</button></>}
+          {state.rbac.employee&&<section aria-label="Эффективный доступ сотрудника"><h4>{state.rbac.employee.userId}</h4><p>{state.rbac.employee.membershipStatus} · {state.rbac.employee.eligible?'допущен к проекции':'не допущен'}</p><p>Роли: {state.rbac.employee.effective?.functionalRoles.join(', ')||'нет'}</p><p>Полномочия: {state.rbac.employee.effective?.permissions.join(', ')||'нет'}</p></section>}
+        </section>
+      </>}
+    </section>}
     {state.creationPending&&<section className="rm-panel" role="alert" data-testid="enterprise-pending"><h2>Результат создания требует проверки</h2><p>Проверьте сессию и список предприятий. Отсутствие предприятия в списке не доказывает отмену операции. Повторное создание и выбор заблокированы в текущем контуре; не создавайте новый запрос после выхода или перезагрузки, пока результат не выяснен.</p></section>}
     {known&&!state.creationPending&&<form className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
       <h2>{state.tenants.length?'Создать дополнительное предприятие':'Создать первое предприятие'}</h2>
@@ -145,6 +182,6 @@ export function QualificationApp() {
       <label className="rm-field">Код страны (ISO alpha-2)<input name="countryCode" defaultValue="KZ" required pattern="[A-Za-z]{2}" maxLength={2} disabled={state.busy}/></label>
       <button type="submit" disabled={state.busy}>Создать предприятие</button>
     </form>}
-    <footer>IAM / ORG · R5A candidate · RU · production HOLD</footer>
+    <footer>IAM / ORG · R5B–C candidate · RU · production HOLD</footer>
   </main>;
 }

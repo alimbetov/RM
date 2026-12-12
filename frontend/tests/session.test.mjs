@@ -127,3 +127,22 @@ test('member read and invite require selected context; invalidation suppresses s
   c.invalidate();d.resolve({items:[],page:0,size:20,totalElements:0,totalPages:0});await work;
   assert.equal(c.getSnapshot().admin.members,null);assert.equal(c.getSnapshot().selected,null);
 });
+
+const rbRole={id:'role',code:'CRM_OPERATOR',displayName:'CRM',active:true};
+const rbMy={tenantId:'a',membershipRole:'OWNER',rbacEnforced:true,functionalRoles:[],permissions:['TENANT_RBAC_MANAGE']};
+const rbMembers={items:[],page:0,size:20,totalElements:0,totalPages:0};
+test('RBAC non-admin sees own projection only; no management call',async()=>{
+  let reads=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:[]}),roles:async()=>{reads++;return []}}));
+  await c.refresh();await c.select('a');await c.loadRbac();assert.equal(reads,0);assert.equal(c.getSnapshot().rbac.my.permissions.length,0);
+});
+test('RBAC grant is verified by fresh read and cleared on tenant switch',async()=>{
+  let grants=[],calls=0;const c=createSessionCoordinator(api({myAccess:async()=>rbMy,roles:async()=>[rbRole],roleAssignments:async()=>[],members:async()=>rbMembers,rolePermissions:async()=>grants,roleCommand:async()=>{calls++;grants=['CRM_READ']}}));
+  await c.refresh();await c.select('a');await c.loadRbac('role');await c.changeRole({kind:'permission',roleId:'role',permission:'CRM_READ',grant:true});
+  assert.equal(calls,1);assert.equal(c.getSnapshot().rbac.result,true);assert.deepEqual(c.getSnapshot().rbac.grants,['CRM_READ']);
+  await c.select('b');assert.equal(c.getSnapshot().rbac,null);
+});
+test('RBAC mutation without observed effect reports unknown outcome and no snapshot',async()=>{
+  const c=createSessionCoordinator(api({myAccess:async()=>rbMy,roles:async()=>[rbRole],roleAssignments:async()=>[],members:async()=>rbMembers,rolePermissions:async()=>[],roleCommand:async()=>{}}));
+  await c.refresh();await c.select('a');await c.loadRbac('role');await c.changeRole({kind:'permission',roleId:'role',permission:'CRM_READ',grant:true});
+  assert.equal(c.getSnapshot().failure,'unknown-outcome');assert.equal(c.getSnapshot().rbac,null);
+});

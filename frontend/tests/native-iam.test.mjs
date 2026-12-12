@@ -55,3 +55,29 @@ test('member page validates version and strips unrelated response fields',async(
   const {client,calls}=fixture([json({items:[{...row,avatar:{ignored:true}}],page:0,size:20,totalElements:1,totalPages:1})]);
   assert.deepEqual((await client.members(id,0)).items,[row]);assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/iam/members/search?page=0&size=20');
 });
+
+const roleFixture={id:'00000000-0000-4000-8000-000000000004',code:'CRM_OPERATOR',displayName:'CRM',active:true};
+test('RBAC grants and assignments use exact PUT DELETE routes with fresh CSRF',async()=>{
+  const {client,calls}=fixture([csrf(),new Response(null,{status:204}),csrf(),new Response(null,{status:204}),csrf(),new Response(null,{status:204})]);
+  await client.roleCommand(id,{kind:'permission',roleId:roleFixture.id,permission:'CRM_READ',grant:true});
+  await client.roleCommand(id,{kind:'assignment',roleId:roleFixture.id,userId:org,grant:false});
+  await client.roleCommand(id,{kind:'own',roleId:roleFixture.id,grant:true});
+  assert.deepEqual(calls.filter(c=>c.init.method!=='GET').map(c=>[c.init.method,c.path]),[['PUT','/rm/api/v1/tenants/'+id+'/iam/roles/'+roleFixture.id+'/permissions/CRM_READ'],['DELETE','/rm/api/v1/tenants/'+id+'/iam/roles/'+roleFixture.id+'/members/'+org],['PUT','/rm/api/v1/tenants/'+id+'/iam/roles/'+roleFixture.id+'/own-working-role']]);
+  assert.ok(calls.filter(c=>c.init.method!=='GET').every(c=>c.init.headers['X-RM-CSRF']==='fixture-token'));
+});
+test('RBAC forbids management and worker grant paths and treats lost PUT as unknown',async()=>{
+  const {client,calls}=fixture([csrf(),new Error('lost')]);
+  for(const permission of ['TENANT_RBAC_MANAGE','EVT_WORKER_DISCOVER','../CRM_READ'])await assert.rejects(client.roleCommand(id,{kind:'permission',roleId:roleFixture.id,permission,grant:true}),{kind:'invalid'});
+  assert.equal(calls.length,0);await assert.rejects(client.roleCommand(id,{kind:'active',roleId:roleFixture.id,active:false}),{kind:'unknown-outcome'});assert.equal(calls.length,2);
+});
+test('effective access rejects foreign tenant and mismatched employee',async()=>{
+  const access={tenantId:id,membershipRole:'OWNER',rbacEnforced:true,functionalRoles:[],permissions:['TENANT_RBAC_MANAGE']};
+  const {client}=fixture([json({...access,tenantId:org}),json({userId:id,membershipStatus:'ACTIVE',eligible:true,effective:access}),json({userId:org,membershipStatus:'LEFT',eligible:false,effective:null})]);
+  await assert.rejects(client.myAccess(id),{kind:'invalid-response'});await assert.rejects(client.employeeAccess(id,org),{kind:'invalid-response'});
+  assert.equal((await client.employeeAccess(id,org)).effective,null);
+});
+test('role create validates canonical response and GET role list',async()=>{
+  const {client,calls}=fixture([csrf(),json(roleFixture),json([roleFixture])]);
+  await client.roleCommand(id,{kind:'create',code:'CRM_OPERATOR',displayName:'CRM'});
+  assert.deepEqual(await client.roles(id),[roleFixture]);assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/iam/roles');
+});
