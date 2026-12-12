@@ -150,3 +150,35 @@ test('task transitions validate state and use versioned payload without retry',a
   await assert.rejects(client.moveTask(id,moved,'complete','another-key'),{kind:'unknown-outcome'});
   assert.equal(calls.length,4);
 });
+
+test('CRM detail person typed; contact page rejects foreign parent',async()=>{
+ const p={...companyFixture,type:'PERSON',name:'Synthetic'};
+ const c={id:org,customerId:id,name:'Fixture',email:null,phone:null,status:'ACTIVE',rowVersion:0,primary:false};
+ const pg=x=>({items:[x],page:0,size:20,totalElements:1,totalPages:1});
+ const {client}=fixture([json(p),json(pg(c)),json(pg({...c,customerId:org}))]);
+ assert.equal((await client.customer(id,org,'PERSON')).type,'PERSON');
+ assert.equal((await client.contacts(id,id)).items[0].name,'Fixture');
+ await assert.rejects(client.contacts(id,id),{kind:'invalid-response'});
+});
+test('customer archive is versioned and status reads have exact enum',async()=>{
+ const {client,calls}=fixture([csrf(),new Response(null,{status:204}),json('ARCHIVED')]);
+ await client.customerLifecycle(id,{id:org,status:'ACTIVE',rowVersion:4},false);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:4});
+ assert.equal(await client.customerStatus(id,org),'ARCHIVED');
+});
+test('manager task history and reschedule validate exact object',async()=>{
+ const h={id,taskId:org,action:'DUE_DATE_CHANGED',previousVersion:0,newVersion:1,occurredAt:taskFixture.dueAt};
+ const due='2027-01-02T10:00:00Z';
+ const {client,calls}=fixture([json([h]),csrf(),json({...taskFixture,dueAt:due,version:1})]);
+ assert.equal((await client.taskHistory(id,org,true))[0].newVersion,1);
+ await client.rescheduleTask(id,taskFixture,due,'stable-key');
+ assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/tasks/manager/'+org+'/history?limit=20');
+ assert.equal(calls[2].init.method,'PUT');
+});
+test('follow-up uses interaction owner endpoint and stable request key',async()=>{
+ const i={tenantId:id,id:org,status:'OPEN'};
+ const {client,calls}=fixture([csrf(),json(taskFixture),json({tenantId:id,taskId:org,interactionId:id})]);
+ await client.createFollowup(id,i,id,'Review order',taskFixture.dueAt,'stable-key');
+ assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/crm/interactions/'+org+'/tasks');
+ assert.equal((await client.taskLink(id,org)).interactionId,id);
+});

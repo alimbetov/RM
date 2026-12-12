@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, ContactRow, HistoryRow, Interaction, InteractionKind, TaskLink, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'|'customer'|'savePerson'|'customerHistory'|'customerLifecycle'|'customerStatus'|'contacts'|'saveContact'|'contactLifecycle'|'interactions'|'recordInteraction'|'createFollowup'|'taskLink'|'taskHistory'|'managerTasks'|'managerTask'|'rescheduleTask'|'reportingLine'|'createAssignedTask'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -17,8 +17,8 @@ function rbacSnapshot(roles:FunctionalRole[],assignments:RoleAssignment[],member
 type ReadPage<T> = Readonly<Omit<IamPage<T>,'items'>&{items:readonly Readonly<T>[]}>;
 function freezePage<T extends object>(p:IamPage<T>):ReadPage<T>{return Object.freeze({...p,items:Object.freeze(p.items.map(x=>Object.freeze({...x})))});}
 type WarehouseView=Readonly<{locations:ReadPage<Warehouse>;members:ReadPage<MemberPage['items'][number]>;warehouseId:string|null;staff:ReadPage<WarehouseScope>|null;userId:string|null;scopes:ReadPage<WarehouseScope>|null;confirmed:boolean}>;
-type CrmView=Readonly<{kind:'crm';permissions:readonly string[];list:ReadPage<CustomerSummary>;filter:Readonly<CustomerFilter>;detail:Readonly<Company>|null;confirmed:boolean}>;
-type TaskView=Readonly<{kind:'tasks';permissions:readonly string[];items:readonly Readonly<NativeTask>[];offset:number;filter:TaskState|undefined;detail:Readonly<NativeTask>|null;userId:string|null;confirmed:boolean}>;
+type CrmView=Readonly<{kind:'crm';permissions:readonly string[];list:ReadPage<CustomerSummary>;filter:Readonly<CustomerFilter>;detail:Readonly<Company>|null;history:readonly Readonly<HistoryRow>[];contacts:ReadPage<ContactRow>|null;interactions:ReadPage<Interaction>|null;followupId:string|null;confirmed:boolean}>;
+type TaskView=Readonly<{kind:'tasks';permissions:readonly string[];items:readonly Readonly<NativeTask>[];offset:number;filter:TaskState|undefined;detail:Readonly<NativeTask>|null;userId:string|null;manager:boolean;history:readonly Readonly<HistoryRow>[];link:Readonly<TaskLink>|null;recipients:readonly string[];recipientPage:number;recipientPages:number;confirmed:boolean}>;
 type BusinessView=CrmView|TaskView;
 export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
@@ -119,24 +119,44 @@ export function createSessionCoordinator(api:SessionApi) {
       const latest=await api.myAccess(expected.tenantId);if(token!==epoch)return;
       const after=await api.tenants();if(token!==epoch)return;
       const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced);
-      if(!current||!latest.permissions.includes(permission))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      if(!current||!latest.permissions.includes(permission)||(view.kind==='crm'&&(view.detail?.type==='PERSON'||view.contacts!==null)&&!latest.permissions.includes('CRM_PII_READ'))||(view.kind==='tasks'&&view.manager&&!latest.permissions.includes('TASK_MANAGE')))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
       publish('selected',after,current,null,null,emptyAdmin,null,null,null,Object.freeze({...view,permissions:Object.freeze([...latest.permissions])}));
     });
   }
-  async function readCrm(tenantId:string,token:number,access:EffectiveAccess,page:number,filter:CustomerFilter,detailId:string|null,confirmed=false):Promise<CrmView|null>{
+  async function readCrm(tenantId:string,token:number,access:EffectiveAccess,page:number,filter:CustomerFilter,detailId:string|null,confirmed=false,detailType:'COMPANY'|'PERSON'='COMPANY',contactPage=0,interactionPage=0,followupId:string|null=null):Promise<CrmView|null>{
     const list=await api.customers(tenantId,page,filter);if(token!==epoch)return null;
-    const detail=detailId?await api.company(tenantId,detailId):null;if(token!==epoch)return null;
-    return Object.freeze({kind:'crm',permissions:Object.freeze([...access.permissions]),list:freezePage(list),filter:Object.freeze({...filter}),detail:detail&&Object.freeze({...detail}),confirmed});
+    const summary=list.items.find(x=>x.id===detailId);
+    const type=summary?.type??detailType;
+    if(detailId&&type==='PERSON'&&!access.permissions.includes('CRM_PII_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+    const detail=detailId?(type==='PERSON'?await api.customer(tenantId,detailId,'PERSON'):await api.company(tenantId,detailId)):null;if(token!==epoch)return null;
+    const history=detail?await api.customerHistory(tenantId,detail.id):[];if(token!==epoch)return null;
+    const contacts=detail&&access.permissions.includes('CRM_PII_READ')?await api.contacts(tenantId,detail.id,contactPage):null;if(token!==epoch)return null;
+    const interactions=detail?await api.interactions(tenantId,detail.id,interactionPage):null;if(token!==epoch)return null;
+    return Object.freeze({kind:'crm',permissions:Object.freeze([...access.permissions]),list:freezePage(list),filter:Object.freeze({...filter}),detail:detail&&Object.freeze({...detail}),history:Object.freeze(history.map(h=>Object.freeze({...h}))),contacts:contacts&&freezePage(contacts),interactions:interactions&&freezePage(interactions),followupId,confirmed});
   }
-  async function readTasks(tenantId:string,token:number,access:EffectiveAccess,offset:number,filter:TaskState|undefined,detailId:string|null,confirmed=false):Promise<TaskView|null>{
-    const items=await api.tasks(tenantId,offset,filter);if(token!==epoch)return null;
+  async function readTasks(tenantId:string,token:number,access:EffectiveAccess,offset:number,filter:TaskState|undefined,detailId:string|null,confirmed=false,manager=false,recipientPage:number|null=null):Promise<TaskView|null>{
+    if(manager&&!access.permissions.includes('TASK_MANAGE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+    const items=manager?await api.managerTasks(tenantId,offset,filter):await api.tasks(tenantId,offset,filter);if(token!==epoch)return null;
     let userId:string|null=null;
     if(access.permissions.includes('TASK_EXECUTE')||access.permissions.includes('TASK_MANAGE')){
       try{userId=await api.myUserId();}catch(e){if(failureOf(e)!=='not-found')throw e;}
       if(token!==epoch)return null;
     }
-    const detail=detailId?await api.task(tenantId,detailId):null;if(token!==epoch)return null;
-    return Object.freeze({kind:'tasks',permissions:Object.freeze([...access.permissions]),items:Object.freeze(items.map(t=>Object.freeze({...t}))),offset,filter,detail:detail&&Object.freeze({...detail}),userId,confirmed});
+    const detail=detailId?(manager?await api.managerTask(tenantId,detailId):await api.task(tenantId,detailId)):null;if(token!==epoch)return null;
+    const history=detail?await api.taskHistory(tenantId,detail.id,manager):[];if(token!==epoch)return null;
+    const link=detail&&!manager&&access.permissions.includes('CRM_READ')?await api.taskLink(tenantId,detail.id):null;if(token!==epoch)return null;
+    const recipients:string[]=[];let recipientPages=0;
+    if(recipientPage!==null&&userId&&access.permissions.includes('TENANT_RBAC_MANAGE')&&access.permissions.includes('TASK_MANAGE')){
+      const page=await api.members(tenantId,recipientPage);if(token!==epoch)return null;recipientPages=page.totalPages;
+      for(const m of page.items){
+        if(m.status!=='ACTIVE'||m.userId===userId)continue;
+        const line=await api.reportingLine(tenantId,m.userId);if(token!==epoch)return null;
+        if(line!==userId)continue;
+        const effective=await api.employeeAccess(tenantId,m.userId);if(token!==epoch)return null;
+        if(effective.eligible&&effective.effective?.permissions.includes('TASK_EXECUTE'))recipients.push(m.userId);
+      }
+    }
+    return Object.freeze({kind:'tasks',permissions:Object.freeze([...access.permissions]),items:Object.freeze(items.map(t=>Object.freeze({...t}))),offset,filter,detail:detail&&Object.freeze({...detail}),userId,manager,history:Object.freeze(history.map(h=>Object.freeze({...h}))),link:link&&Object.freeze({...link}),recipients:Object.freeze(recipients),recipientPage:recipientPage??0,recipientPages,confirmed});
   }
   async function guardedWrite<T>(tenantId:string,work:()=>Promise<T>):Promise<T>{
     if(businessUnknown.has(tenantId))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
@@ -331,15 +351,17 @@ export function createSessionCoordinator(api:SessionApi) {
         return readWarehouse(tenantId,token,prev.locations.page,prev.members.page,w,u,0,0,true);
       });
     },
-    async loadCrm(page=0,filter:CustomerFilter={},detailId:string|null=null){
+    async loadCrm(page=0,filter:CustomerFilter={},detailId:string|null=null,contactPage=0,interactionPage=0){
       const expected=state.selected,previous=state.business;
       if(pending||creation||state.phase!=='selected'||!expected)return;
-      if(detailId&&(previous?.kind!=='crm'||!previous.list.items.some(c=>c.id===detailId&&c.type==='COMPANY'&&c.status==='ACTIVE')))return;
-      await scopedBusiness(expected,'CRM_READ',(tenantId,token,access)=>readCrm(tenantId,token,access,page,filter,detailId));
+      const row=previous?.kind==='crm'?previous.list.items.find(c=>c.id===detailId&&c.status==='ACTIVE'):null;
+      const type=row?.type??(previous?.kind==='crm'&&previous.detail?.id===detailId?previous.detail.type:undefined);
+      if(detailId&&!type)return;
+      await scopedBusiness(expected,'CRM_READ',(tenantId,token,access)=>readCrm(tenantId,token,access,page,filter,detailId,false,type??'COMPANY',contactPage,interactionPage));
     },
     async saveCompany(name:string,edit=false){
       const expected=state.selected,previous=state.business;
-      if(pending||creation||state.phase!=='selected'||!expected||previous?.kind!=='crm'||businessUnknown.has(expected.tenantId)||(edit&&!previous.detail))return;
+      if(pending||creation||state.phase!=='selected'||!expected||previous?.kind!=='crm'||businessUnknown.has(expected.tenantId)||(edit&&previous.detail?.type!=='COMPANY'))return;
       const old=edit?previous.detail:null;
       await scopedBusiness(expected,'CRM_READ',async(tenantId,token,access)=>{
         if(!access.permissions.includes('CRM_WRITE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
@@ -352,11 +374,11 @@ export function createSessionCoordinator(api:SessionApi) {
         }catch{uncertain(tenantId);}
       });
     },
-    async loadTasks(offset=0,filter?:TaskState,detailId:string|null=null){
+    async loadTasks(offset=0,filter?:TaskState,detailId:string|null=null,manager=false,recipientPage:number|null=null){
       const expected=state.selected,previous=state.business;
       if(pending||creation||state.phase!=='selected'||!expected)return;
       if(detailId&&(previous?.kind!=='tasks'||!previous.items.some(t=>t.id===detailId)))return;
-      await scopedBusiness(expected,'TASK_READ',(tenantId,token,access)=>readTasks(tenantId,token,access,offset,filter,detailId));
+      await scopedBusiness(expected,'TASK_READ',(tenantId,token,access)=>readTasks(tenantId,token,access,offset,filter,detailId,false,manager,recipientPage));
     },
     async createOwnTask(title:TaskTitle,dueAt:string){
       const expected=state.selected,previous=state.business;
@@ -382,6 +404,92 @@ export function createSessionCoordinator(api:SessionApi) {
         if(fresh.version!==old.version||fresh.state!==old.state)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
         const saved=await guardedWrite(tenantId,()=>api.moveTask(tenantId,fresh,action,requestKey));if(token!==epoch){businessUnknown.add(tenantId);return null;}
         try{const view=await readTasks(tenantId,token,access,0,undefined,saved.id,true);if(!view||!view.detail||view.detail.version!==saved.version||view.detail.state!==saved.state)uncertain(tenantId);return view;}catch{uncertain(tenantId);}
+      });
+    },
+    async savePerson(name:string,edit=false){
+      const expected=state.selected,prev=state.business;
+      if(pending||creation||!expected||prev?.kind!=='crm'||businessUnknown.has(expected.tenantId)||(edit&&prev.detail?.type!=='PERSON'))return;
+      const old=edit?prev.detail:null;
+      await scopedBusiness(expected,'CRM_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CRM_WRITE')||!a.permissions.includes('CRM_PII_READ'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        if(old){const fresh=await api.customer(t,old.id,'PERSON');if(k!==epoch)return null;if(fresh.rowVersion!==old.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});}
+        const saved=await guardedWrite(t,()=>api.savePerson(t,name,old));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readCrm(t,k,a,0,{},saved.id,true,'PERSON');if(!v?.detail||v.detail.rowVersion!==saved.rowVersion||v.detail.name!==saved.name)uncertain(t);return v;}catch{uncertain(t);}
+      });
+    },
+    async customerLifecycle(id:string,restore:boolean){
+      const expected=state.selected,prev=state.business;
+      if(pending||creation||!expected||prev?.kind!=='crm'||businessUnknown.has(expected.tenantId))return;
+      const row=prev.list.items.find(c=>c.id===id);if(!row)return;
+      await scopedBusiness(expected,'CRM_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CRM_WRITE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        await guardedWrite(t,()=>api.customerLifecycle(t,row,restore));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const status=await api.customerStatus(t,id);if(k!==epoch||status!==(restore?'ACTIVE':'ARCHIVED'))uncertain(t);return await readCrm(t,k,a,prev.list.page,prev.filter,null,true);}catch{uncertain(t);}
+      });
+    },
+    async contactCommand(action:'create'|'update'|'archive'|'restore',id:string|null,name='',email:string|null=null,phone:string|null=null){
+      const expected=state.selected,prev=state.business;
+      if(pending||creation||!expected||prev?.kind!=='crm'||!prev.detail||!prev.contacts||businessUnknown.has(expected.tenantId))return;
+      const customer=prev.detail,old=prev.contacts.items.find(c=>c.id===id)??null;if(action!=='create'&&!old)return;
+      await scopedBusiness(expected,'CRM_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CRM_PII_READ')||!a.permissions.includes('CRM_WRITE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=await api.customer(t,customer.id,customer.type);if(k!==epoch)return null;
+        if(fresh.status!=='ACTIVE')return null;
+        let target=id,version=old?old.rowVersion+1:0;
+        if(action==='create'||action==='update'){const saved=await guardedWrite(t,()=>api.saveContact(t,customer.id,name,email,phone,old));target=saved.id;version=saved.rowVersion;}
+        else if(old)await guardedWrite(t,()=>api.contactLifecycle(t,old,action==='restore'));
+        if(k!==epoch){businessUnknown.add(t);return null;}
+        try{
+          let found=false,at=0;
+          for(let p=0;p<100;p++){const rows=await api.contacts(t,customer.id,p);if(k!==epoch)uncertain(t);const match=rows.items.find(c=>c.id===target);
+            if(match){found=match.rowVersion===version&&match.status===(action==='archive'?'ARCHIVED':'ACTIVE');at=p;break;}if(p+1>=rows.totalPages)break;}
+          if(!found)uncertain(t);
+          return await readCrm(t,k,a,prev.list.page,prev.filter,customer.id,true,customer.type,at,prev.interactions?.page??0);
+        }catch{uncertain(t);}
+      });
+    },
+    async recordInteraction(kind:InteractionKind){
+      const expected=state.selected,prev=state.business;if(pending||creation||!expected||prev?.kind!=='crm'||!prev.detail||businessUnknown.has(expected.tenantId))return;
+      const customer=prev.detail,key=crypto.randomUUID();
+      await scopedBusiness(expected,'CRM_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('CRM_WRITE')||(customer.type==='PERSON'&&!a.permissions.includes('CRM_PII_READ')))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const saved=await guardedWrite(t,()=>api.recordInteraction(t,customer.id,kind,new Date().toISOString(),key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readCrm(t,k,a,prev.list.page,prev.filter,customer.id,true,customer.type);if(!v?.interactions?.items.some(i=>i.id===saved.id&&i.rowVersion===saved.rowVersion))uncertain(t);return v;}catch{uncertain(t);}
+      });
+    },
+    async createFollowup(interactionId:string,title:TaskTitle,dueAt:string){
+      const expected=state.selected,prev=state.business;if(pending||creation||!expected||prev?.kind!=='crm'||!prev.detail||businessUnknown.has(expected.tenantId))return;
+      const customer=prev.detail,interaction=prev.interactions?.items.find(i=>i.id===interactionId&&i.status==='OPEN');if(!interaction)return;
+      const key=crypto.randomUUID();
+      await scopedBusiness(expected,'CRM_READ',async(t,k,a)=>{
+        if(!['TASK_READ','TASK_MANAGE','TASK_EXECUTE'].every(p=>a.permissions.includes(p))||(customer.type==='PERSON'&&!a.permissions.includes('CRM_PII_READ')))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(k!==epoch)return null;
+        const saved=await guardedWrite(t,()=>api.createFollowup(t,interaction,actor,title,dueAt,key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const task=await api.task(t,saved.id);if(k!==epoch)uncertain(t);const link=await api.taskLink(t,saved.id);if(k!==epoch||task.version!==saved.version||link?.interactionId!==interaction.id)uncertain(t);return await readCrm(t,k,a,prev.list.page,prev.filter,customer.id,true,customer.type,0,prev.interactions?.page??0,saved.id);}catch{uncertain(t);}
+      });
+    },
+    async createAssignedTask(assignee:string,title:TaskTitle,dueAt:string){
+      const expected=state.selected,prev=state.business;if(pending||creation||!expected||prev?.kind!=='tasks'||!prev.userId||!prev.recipients.includes(assignee)||businessUnknown.has(expected.tenantId))return;
+      const key=crypto.randomUUID();
+      await scopedBusiness(expected,'TASK_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('TENANT_RBAC_MANAGE')||!a.permissions.includes('TASK_MANAGE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(k!==epoch)return null;
+        const line=await api.reportingLine(t,assignee);if(k!==epoch)return null;
+        const access=await api.employeeAccess(t,assignee);if(k!==epoch)return null;
+        if(actor!==prev.userId||line!==actor||!access.eligible||!access.effective?.permissions.includes('TASK_EXECUTE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const saved=await guardedWrite(t,()=>api.createAssignedTask(t,actor,assignee,title,dueAt,key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readTasks(t,k,a,0,undefined,saved.id,true);if(!v?.detail||v.detail.version!==saved.version||v.detail.assigneeUserId!==assignee)uncertain(t);return v;}catch{uncertain(t);}
+      });
+    },
+    async rescheduleTask(dueAt:string){
+      const expected=state.selected,prev=state.business;if(pending||creation||!expected||prev?.kind!=='tasks'||!prev.detail||businessUnknown.has(expected.tenantId))return;
+      const old=prev.detail,key=crypto.randomUUID();
+      await scopedBusiness(expected,'TASK_READ',async(t,k,a)=>{
+        if(!a.permissions.includes('TASK_MANAGE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const fresh=prev.manager?await api.managerTask(t,old.id):await api.task(t,old.id);if(k!==epoch)return null;
+        if(fresh.version!==old.version||fresh.state!==old.state)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(t,()=>api.rescheduleTask(t,fresh,dueAt,key));if(k!==epoch){businessUnknown.add(t);return null;}
+        try{const v=await readTasks(t,k,a,0,undefined,saved.id,true,prev.manager);if(!v?.detail||v.detail.version!==saved.version||Date.parse(v.detail.dueAt)!==Date.parse(saved.dueAt))uncertain(t);return v;}catch{uncertain(t);}
       });
     },
     async select(tenantId:string){

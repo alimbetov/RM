@@ -27,7 +27,13 @@ export type Warehouse = {id:string;name:string;status:string;rowVersion:number};
 export type WarehouseScope = {warehouseId:string;userId:string;state:'ACTIVE'|'REVOKED';warehouseStatus:string;rowVersion:number};
 export type IamPage<T> = {items:T[];page:number;size:number;totalElements:number;totalPages:number};
 export type CustomerSummary = {id:string;type:'PERSON'|'COMPANY';companyLabel:string|null;regionZoneId:string|null;status:'ACTIVE'|'ARCHIVED';createdAt:string;rowVersion:number};
-export type Company = {tenantId:string;id:string;type:'COMPANY';name:string;regionZoneId:string|null;katoCode:string|null;status:'ACTIVE';rowVersion:number;primaryCategoryId:string|null};
+export type Company = {tenantId:string;id:string;type:'COMPANY'|'PERSON';name:string;regionZoneId:string|null;katoCode:string|null;status:'ACTIVE';rowVersion:number;primaryCategoryId:string|null};
+export type ContactRow={id:string;customerId:string;name:string|null;email:string|null;phone:string|null;status:'ACTIVE'|'ARCHIVED';rowVersion:number;primary:boolean};
+export type HistoryRow={id:string;action:string;previousVersion:number|null;newVersion:number;occurredAt:string};
+export const interactionKinds=Object.freeze(['CALL','MEETING','EMAIL','NOTE'] as const);
+export type InteractionKind=typeof interactionKinds[number];
+export type Interaction={tenantId:string;id:string;customerId:string;kind:InteractionKind;status:'OPEN'|'COMPLETED'|'CANCELLED';rowVersion:number;occurredAt:string};
+export type TaskLink={tenantId:string;taskId:string;interactionId:string};
 export const taskStates = Object.freeze(['OPEN','IN_PROGRESS','BLOCKED','COMPLETED','ARCHIVED','QUEUED','CANCELLED'] as const);
 export type TaskState = typeof taskStates[number];
 export const taskTitles = Object.freeze(['Prepare customer call','Review order','Check inventory','Review document','General operations'] as const);
@@ -97,12 +103,24 @@ function customerSummary(x:unknown):CustomerSummary|null{
   return {id:x.id,type:x.type,companyLabel:x.companyLabel,regionZoneId:x.regionZoneId,status:x.status,createdAt:x.createdAt,rowVersion:x.rowVersion};
 }
 function company(x:unknown,tenantId:string,id?:string):Company|null{
-  if(!isObject(x)||x.tenantId!==tenantId||!isUuid(x.id)||(id!==undefined&&x.id!==id)||x.type!=='COMPANY'||typeof x.name!=='string'||!x.name.trim()||!nullableString(x.regionZoneId)||!nullableString(x.katoCode)||x.status!=='ACTIVE'||!integer(x.rowVersion)||!(x.primaryCategoryId===null||isUuid(x.primaryCategoryId)))return null;
-  return {tenantId,id:x.id,type:'COMPANY',name:x.name,regionZoneId:x.regionZoneId,katoCode:x.katoCode,status:'ACTIVE',rowVersion:x.rowVersion,primaryCategoryId:x.primaryCategoryId};
+  if(!isObject(x)||x.tenantId!==tenantId||!isUuid(x.id)||(id!==undefined&&x.id!==id)||(x.type!=='COMPANY'&&x.type!=='PERSON')||typeof x.name!=='string'||!x.name.trim()||!nullableString(x.regionZoneId)||!nullableString(x.katoCode)||x.status!=='ACTIVE'||!integer(x.rowVersion)||!(x.primaryCategoryId===null||isUuid(x.primaryCategoryId)))return null;
+  return {tenantId,id:x.id,type:x.type,name:x.name,regionZoneId:x.regionZoneId,katoCode:x.katoCode,status:'ACTIVE',rowVersion:x.rowVersion,primaryCategoryId:x.primaryCategoryId};
 }
 function taskRow(x:unknown,tenantId:string,id?:string):NativeTask|null{
   if(!isObject(x)||x.tenantId!==tenantId||!isUuid(x.id)||(id!==undefined&&x.id!==id)||typeof x.title!=='string'||!isUuid(x.assigneeUserId)||!isUuid(x.createdBy)||typeof x.state!=='string'||!taskStates.some(s=>s===x.state)||!dateTime(x.dueAt)||!integer(x.version))return null;
   return {tenantId,id:x.id,title:x.title,assigneeUserId:x.assigneeUserId,createdBy:x.createdBy,state:x.state as TaskState,dueAt:x.dueAt,version:x.version};
+}
+function historyRow(x:unknown,objectKey:string,id:string):HistoryRow|null{
+  if(!isObject(x)||!isUuid(x.id)||x[objectKey]!==id||typeof x.action!=='string'||!(x.previousVersion===null||integer(x.previousVersion))||!integer(x.newVersion)||!dateTime(x.occurredAt))return null;
+  return {id:x.id,action:x.action,previousVersion:x.previousVersion,newVersion:x.newVersion,occurredAt:x.occurredAt};
+}
+function contactRow(x:unknown,customerId:string):ContactRow|null{
+  if(!isObject(x)||!isUuid(x.id)||x.customerId!==customerId||!nullableString(x.name)||!nullableString(x.email)||!nullableString(x.phone)||(x.status!=='ACTIVE'&&x.status!=='ARCHIVED')||!integer(x.rowVersion)||typeof x.primary!=='boolean')return null;
+  return {id:x.id,customerId,name:x.name,email:x.email,phone:x.phone,status:x.status,rowVersion:x.rowVersion,primary:x.primary};
+}
+function interactionRow(x:unknown,tenantId:string,customerId:string):Interaction|null{
+  if(!isObject(x)||x.tenantId!==tenantId||x.customerId!==customerId||!isUuid(x.id)||!interactionKinds.some(k=>k===x.kind)||(x.status!=='OPEN'&&x.status!=='COMPLETED'&&x.status!=='CANCELLED')||!integer(x.rowVersion)||!dateTime(x.occurredAt))return null;
+  return {tenantId,id:x.id,customerId,kind:x.kind as InteractionKind,status:x.status,rowVersion:x.rowVersion,occurredAt:x.occurredAt};
 }
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
@@ -156,7 +174,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
     return 'page='+page+'&size=20';
   }
-  function domainPath(tenantId:string,domain:'crm/customers'|'tasks',id?:string){
+  function domainPath(tenantId:string,domain:'crm/customers'|'crm/contacts'|'crm/interactions'|'tasks',id?:string){
     if(!isUuid(tenantId)||(id!==undefined&&!isUuid(id)))throw new IamFailure('invalid');
     return 'tenants/'+tenantId+'/'+domain+(id===undefined?'':'/'+id);
   }
@@ -172,7 +190,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     },
     async company(tenantId:string,id:string,signal?:AbortSignal):Promise<Company>{
       const v=company(await json(await request(domainPath(tenantId,'crm/customers',id),'GET',200,undefined,undefined,signal)),tenantId,id);
-      if(!v)throw new IamFailure('invalid-response');return v;
+      if(!v||v.type!=='COMPANY')throw new IamFailure('invalid-response');return v;
     },
     async saveCompany(tenantId:string,name:string,previous:Company|null,signal?:AbortSignal):Promise<Company>{
       validateName(name);
@@ -181,7 +199,7 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       const body=previous?{name:name.trim(),katoCode:previous.katoCode,expectedVersion:previous.rowVersion}:{name:name.trim(),katoCode:null};
       return exclusive(async()=>{
         const result=company(await json(await post(path,previous?200:201,body,signal,previous?'PUT':'POST'),true),tenantId,previous?.id);
-        if(!result||result.name!==name.trim()||(previous?result.rowVersion!==previous.rowVersion+1:result.rowVersion!==0))throw new IamFailure('unknown-outcome');
+        if(!result||result.type!=='COMPANY'||result.name!==name.trim()||(previous?result.rowVersion!==previous.rowVersion+1:result.rowVersion!==0))throw new IamFailure('unknown-outcome');
         return result;
       });
     },
@@ -211,6 +229,104 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       return exclusive(async()=>{
         const v=taskRow(await json(await post(domainPath(tenantId,'tasks',task.id)+'/'+action,200,{expectedVersion:task.version,requestKey},signal),true),tenantId,task.id);
         if(!v||v.assigneeUserId!==task.assigneeUserId||v.state!==taskTransitions[action][1]||v.version!==task.version+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async customer(tenantId:string,id:string,type:'COMPANY'|'PERSON',signal?:AbortSignal):Promise<Company>{
+      const v=company(await json(await request(domainPath(tenantId,'crm/customers',id),'GET',200,undefined,undefined,signal)),tenantId,id);
+      if(!v||v.type!==type)throw new IamFailure('invalid-response');return v;
+    },
+    async savePerson(tenantId:string,name:string,previous:Company|null,signal?:AbortSignal):Promise<Company>{
+      validateName(name);
+      if(previous&&(previous.tenantId!==tenantId||previous.type!=='PERSON'||previous.status!=='ACTIVE'||!integer(previous.rowVersion)))throw new IamFailure('invalid');
+      const path=previous?domainPath(tenantId,'crm/customers',previous.id)+'/person':domainPath(tenantId,'crm/customers')+'/persons';
+      const body=previous?{name:name.trim(),katoCode:previous.katoCode,expectedVersion:previous.rowVersion}:{name:name.trim(),katoCode:null};
+      return exclusive(async()=>{
+        const v=company(await json(await post(path,previous?200:201,body,signal,previous?'PUT':'POST'),true),tenantId,previous?.id);
+        if(!v||v.type!=='PERSON'||v.name!==name.trim()||v.rowVersion!==(previous?previous.rowVersion+1:0))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async customerHistory(tenantId:string,id:string):Promise<HistoryRow[]>{
+      return parsedList(await json(await request(domainPath(tenantId,'crm/customers',id)+'/history?limit=50','GET',200)),x=>historyRow(x,'customerId',id),x=>x.id);
+    },
+    async customerLifecycle(tenantId:string,row:CustomerSummary,restore:boolean):Promise<void>{
+      if(!integer(row.rowVersion)||row.status!==(restore?'ARCHIVED':'ACTIVE'))throw new IamFailure('invalid');
+      await exclusive(()=>post(domainPath(tenantId,'crm/customers',row.id)+(restore?'/restore':'/archive'),204,{expectedVersion:row.rowVersion}));
+    },
+    async customerStatus(tenantId:string,id:string):Promise<'ACTIVE'|'ARCHIVED'>{
+      const v=await json(await request(domainPath(tenantId,'crm/customers',id)+'/status','GET',200));
+      if(v!=='ACTIVE'&&v!=='ARCHIVED')throw new IamFailure('invalid-response');return v;
+    },
+    async contacts(tenantId:string,customerId:string,page=0):Promise<IamPage<ContactRow>>{
+      if(!isUuid(customerId))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(tenantId,'crm/contacts')+'?customerId='+customerId+'&'+pageQuery(page),'GET',200)),page,x=>contactRow(x,customerId),x=>x.id);
+    },
+    async saveContact(tenantId:string,customerId:string,name:string,email:string|null,phone:string|null,old:ContactRow|null):Promise<ContactRow>{
+      validateName(name);if(!isUuid(customerId)||(email!==null&&email.length>320)||(phone!==null&&phone.length>50)||old&&(old.customerId!==customerId||old.status!=='ACTIVE'||!integer(old.rowVersion)))throw new IamFailure('invalid');
+      return exclusive(async()=>{
+        const v=await json(await post(domainPath(tenantId,'crm/contacts',old?.id),old?200:201,old?{name:name.trim(),email,phone,expectedVersion:old.rowVersion}:{customerId,name:name.trim(),email,phone},undefined,old?'PUT':'POST'),true);
+        const row=contactRow(v,customerId);
+        if(!isObject(v)||v.tenantId!==tenantId||!row||(old&&row.id!==old.id)||row.status!=='ACTIVE'||row.rowVersion!==(old?old.rowVersion+1:0))throw new IamFailure('unknown-outcome');return row;
+      });
+    },
+    async contactLifecycle(tenantId:string,row:ContactRow,restore:boolean):Promise<void>{
+      if(!integer(row.rowVersion)||row.status!==(restore?'ARCHIVED':'ACTIVE'))throw new IamFailure('invalid');
+      await exclusive(()=>post(domainPath(tenantId,'crm/contacts',row.id)+(restore?'/restore':'/archive'),204,{expectedVersion:row.rowVersion}));
+    },
+    async interactions(tenantId:string,customerId:string,page=0):Promise<IamPage<Interaction>>{
+      if(!isUuid(customerId))throw new IamFailure('invalid');
+      return pageResult(await json(await request(domainPath(tenantId,'crm/interactions')+'?customerId='+customerId+'&'+pageQuery(page),'GET',200)),page,x=>interactionRow(x,tenantId,customerId),x=>x.id);
+    },
+    async recordInteraction(tenantId:string,customerId:string,kind:InteractionKind,occurredAt:string,key:string):Promise<Interaction>{
+      if(!isUuid(customerId)||!interactionKinds.includes(kind)||!dateTime(occurredAt))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=interactionRow(await json(await post(domainPath(tenantId,'crm/interactions'),200,{customerId,contactId:null,kind,responsibleUserId:null,occurredAt,nextActionAt:null,requestKey:key}),true),tenantId,customerId);
+        if(!v||v.kind!==kind||v.status!=='OPEN')throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async createFollowup(tenantId:string,interaction:Interaction,actor:string,title:TaskTitle,dueAt:string,key:string):Promise<NativeTask>{
+      if(interaction.tenantId!==tenantId||interaction.status!=='OPEN'||!isUuid(actor)||!taskTitles.includes(title)||!dateTime(dueAt))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=taskRow(await json(await post(domainPath(tenantId,'crm/interactions',interaction.id)+'/tasks',200,{title,assigneeUserId:actor,dueAt,requestKey:key}),true),tenantId);
+        if(!v||v.assigneeUserId!==actor||v.createdBy!==actor||v.title!==title||Date.parse(v.dueAt)!==Date.parse(dueAt))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async taskLink(tenantId:string,id:string):Promise<TaskLink|null>{
+      try{const v=await json(await request(domainPath(tenantId,'tasks',id)+'/crm-link','GET',200));
+        if(v===null)return null;
+        if(!isObject(v)||v.tenantId!==tenantId||v.taskId!==id||!isUuid(v.interactionId))throw new IamFailure('invalid-response');return {tenantId,taskId:id,interactionId:v.interactionId};
+      }catch(e){if(e instanceof IamFailure&&e.kind==='not-found')return null;throw e;}
+    },
+    async taskHistory(tenantId:string,id:string,manager=false):Promise<HistoryRow[]>{
+      if(!isUuid(id))throw new IamFailure('invalid');
+      return parsedList(await json(await request(domainPath(tenantId,'tasks')+(manager?'/manager/':'/')+id+'/history?limit=20','GET',200)),x=>historyRow(x,'taskId',id),x=>x.id);
+    },
+    async managerTasks(tenantId:string,offset:number,state?:TaskState):Promise<NativeTask[]>{
+      if(!integer(offset)||offset>100000||state!==undefined&&!taskStates.includes(state))throw new IamFailure('invalid');
+      const q=new URLSearchParams({limit:'20',offset:String(offset)});if(state)q.set('state',state);
+      const rows=parsedList(await json(await request(domainPath(tenantId,'tasks')+'/manager?'+q,'GET',200)),x=>taskRow(x,tenantId),t=>t.id);
+      if(rows.length>20||state&&rows.some(t=>t.state!==state))throw new IamFailure('invalid-response');return rows;
+    },
+    async managerTask(tenantId:string,id:string):Promise<NativeTask>{
+      if(!isUuid(id))throw new IamFailure('invalid');
+      const v=taskRow(await json(await request(domainPath(tenantId,'tasks')+'/manager/'+id,'GET',200)),tenantId,id);if(!v)throw new IamFailure('invalid-response');return v;
+    },
+    async rescheduleTask(tenantId:string,old:NativeTask,dueAt:string,key:string):Promise<NativeTask>{
+      if(old.tenantId!==tenantId||!integer(old.version)||!['OPEN','IN_PROGRESS','BLOCKED'].includes(old.state)||!dateTime(dueAt)||Date.parse(old.dueAt)===Date.parse(dueAt))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=taskRow(await json(await post(domainPath(tenantId,'tasks',old.id)+'/due-at',200,{dueAt,expectedVersion:old.version,requestKey:key},undefined,'PUT'),true),tenantId,old.id);
+        if(!v||v.version!==old.version+1||v.state!==old.state||Date.parse(v.dueAt)!==Date.parse(dueAt))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async reportingLine(tenantId:string,userId:string):Promise<string|null>{
+      if(!isUuid(userId))throw new IamFailure('invalid');
+      const v=await json(await request('tenants/'+tenantPath(tenantId).split('/')[1]+'/employees/'+userId+'/manager','GET',200));
+      if(!isObject(v)||v.employeeId!==userId||!(v.managerId===null||isUuid(v.managerId))||!integer(v.rowVersion))throw new IamFailure('invalid-response');return v.managerId;
+    },
+    async createAssignedTask(tenantId:string,actor:string,assignee:string,title:TaskTitle,dueAt:string,key:string):Promise<NativeTask>{
+      if(!isUuid(actor)||!isUuid(assignee)||!taskTitles.includes(title)||!dateTime(dueAt))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=taskRow(await json(await post(domainPath(tenantId,'tasks'),200,{title,assigneeUserId:assignee,dueAt,requestKey:key}),true),tenantId);
+        if(!v||v.createdBy!==actor||v.assigneeUserId!==assignee||v.title!==title||Date.parse(v.dueAt)!==Date.parse(dueAt))throw new IamFailure('unknown-outcome');return v;
       });
     },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{

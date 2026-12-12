@@ -186,3 +186,11 @@ test('task list keeps read-only access and never requests arbitrary employee IDs
   let identity=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['TASK_READ']}),tasks:async()=>[],myUserId:async()=>{identity++;return 'u'}}));
   await c.refresh();await c.select('a');await c.loadTasks();assert.equal(c.getSnapshot().business.kind,'tasks');assert.equal(identity,0);assert.equal(c.getSnapshot().business.userId,null);
 });
+
+test('person PII must be freshly admitted before detail reads',async()=>{
+ let detail=0;
+ const person={id:'p',type:'PERSON',status:'ACTIVE',companyLabel:null,rowVersion:0};
+ const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CRM_READ']}),customers:async()=>businessPage([person]),customer:async()=>{detail++;return {...businessCompany,type:'PERSON'}}}));
+ await c.refresh();await c.select('a');await c.loadCrm();await c.loadCrm(0,{},'p');
+ assert.equal(detail,0);assert.equal(c.getSnapshot().business,null);assert.equal(c.getSnapshot().failure,'denied');
+});
