@@ -11,8 +11,8 @@ from rm_ci_single_pg_contract import (
 PROTOCOL = "RM-CI-EVIDENCE-SINGLE-PG-R1/v1"
 ARTIFACT = "kms-postgres-surefire"
 # Reviewed feature-freeze baseline; inventory changes need explicit review.
-EXPECTED = {"suites": 182, "executions": 1731, "passed": 1691, "skipped": 40,
-            "identityOutcomeSha256": "ee2f14b41771c0dd1cba3e033d35689532cc184f27fd556b0f68151c6daa9c7d"}
+EXPECTED = {"suites": 182, "executions": 1737, "passed": 1697, "skipped": 40,
+            "identityOutcomeSha256": "f182994d97949e5798c58accdf269c9820d92ebd3df8b8433bb0f1a4fa6dc6b4"}
 
 def verify_canonical_archive(data, sha, gate, artifact):
     require(gate.get("name") == DOMAIN and gate.get("sha") == sha
