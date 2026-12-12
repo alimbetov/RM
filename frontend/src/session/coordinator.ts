@@ -1,5 +1,5 @@
-import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
-export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'>;
+import type { Tenant, TenantDraft, Invitation, MemberPage, FunctionalRole, RoleAssignment, EffectiveAccess, EmployeeAccess, RoleCommand, CustomerSummary, Company, CustomerFilter, NativeTask, TaskState, TaskTitle, TaskMove, ShareCode, Warehouse, WarehouseScope, IamPage, IdentityProof, IamFailureKind, createNativeIamCandidate } from '../api/nativeIam';
+export type SessionApi = Pick<ReturnType<typeof createNativeIamCandidate>, 'login'|'logout'|'tenants'|'selectTenant'|'createTenant'|'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset'|'invitations'|'inviteMember'|'acceptInvitation'|'members'|'roles'|'roleAssignments'|'rolePermissions'|'myAccess'|'employeeAccess'|'roleCommand'|'issueShareCode'|'revokeShareCode'|'redeemShareCode'|'warehouses'|'warehouseStaff'|'memberScopes'|'changeWarehouseScope'|'customers'|'company'|'saveCompany'|'myUserId'|'tasks'|'task'|'createOwnTask'|'moveTask'>;
 export type SessionPhase = 'idle'|'checking'|'anonymous'|'ready'|'selected'|'working'|'error';
 export type IdentityAction = 'register'|'verifyRegistration'|'requestPasswordReset'|'confirmPasswordReset';
 export type IdentityResult = 'request-accepted'|'registration-confirmed'|'reset-confirmed';
@@ -17,7 +17,10 @@ function rbacSnapshot(roles:FunctionalRole[],assignments:RoleAssignment[],member
 type ReadPage<T> = Readonly<Omit<IamPage<T>,'items'>&{items:readonly Readonly<T>[]}>;
 function freezePage<T extends object>(p:IamPage<T>):ReadPage<T>{return Object.freeze({...p,items:Object.freeze(p.items.map(x=>Object.freeze({...x})))});}
 type WarehouseView=Readonly<{locations:ReadPage<Warehouse>;members:ReadPage<MemberPage['items'][number]>;warehouseId:string|null;staff:ReadPage<WarehouseScope>|null;userId:string|null;scopes:ReadPage<WarehouseScope>|null;confirmed:boolean}>;
-export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null}>;
+type CrmView=Readonly<{kind:'crm';permissions:readonly string[];list:ReadPage<CustomerSummary>;filter:Readonly<CustomerFilter>;detail:Readonly<Company>|null;confirmed:boolean}>;
+type TaskView=Readonly<{kind:'tasks';permissions:readonly string[];items:readonly Readonly<NativeTask>[];offset:number;filter:TaskState|undefined;detail:Readonly<NativeTask>|null;userId:string|null;confirmed:boolean}>;
+type BusinessView=CrmView|TaskView;
+export type SessionSnapshot = Readonly<{phase:SessionPhase;tenants:readonly Readonly<Tenant>[];selected:Readonly<Tenant>|null;failure:IamFailureKind|null;epoch:number;busy:boolean;creationPending:boolean;identityResult:IdentityResult|null;admin:Administration;rbac:RbacSnapshot|null;share:Readonly<ShareCode & {tenantId:string}>|null;warehouse:WarehouseView|null;business:BusinessView|null;businessWriteHold:boolean}>;
 const failures = new Set<string>(['invalid','unauthenticated','denied','not-found','conflict','rate-limit','unavailable','unknown-outcome','invalid-response']);
 function failureOf(e:unknown):IamFailureKind {
   if(e instanceof Error && e.name==='IamFailure' && 'kind' in e && typeof e.kind==='string' && failures.has(e.kind))return e.kind as IamFailureKind;
@@ -29,10 +32,12 @@ export function qualificationEnabled(location:URL,flag:unknown,dev:boolean):bool
 export function createSessionCoordinator(api:SessionApi) {
   let epoch=0, pending=false, read:AbortController|null=null;
   let creation:{tenantId:string;displayName:string;organizationId?:string}|null=null;
+  // Memory-only ambiguity fence. No automatic command replay or new key after an unresolved outcome.
+  const businessUnknown=new Set<string>();
   const listeners=new Set<()=>void>();
-  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null,admin:emptyAdmin,rbac:null,share:null,warehouse:null});
-  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null,admin:Administration=emptyAdmin,rbac:RbacSnapshot|null=null,share:SessionSnapshot['share']=null,warehouse:WarehouseView|null=null) {
-    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult,admin,rbac,share,warehouse});
+  let state:SessionSnapshot=Object.freeze({phase:'idle',tenants:Object.freeze([]),selected:null,failure:null,epoch,busy:false,creationPending:false,identityResult:null,admin:emptyAdmin,rbac:null,share:null,warehouse:null,business:null,businessWriteHold:false});
+  function publish(phase:SessionPhase,tenants:readonly Tenant[]=[],selected:Tenant|null=null,failure:IamFailureKind|null=null,identityResult:IdentityResult|null=null,admin:Administration=emptyAdmin,rbac:RbacSnapshot|null=null,share:SessionSnapshot['share']=null,warehouse:WarehouseView|null=null,business:BusinessView|null=null) {
+    state=Object.freeze({phase,tenants:Object.freeze(tenants.map(t=>Object.freeze({...t}))),selected:selected?Object.freeze({...selected}):null,failure,epoch,busy:pending,creationPending:creation!==null,identityResult,admin,rbac,share,warehouse,business,businessWriteHold:selected!==null&&businessUnknown.has(selected.tenantId)});
     listeners.forEach(listener=>listener());
   }
   function clear(phase:SessionPhase){epoch++;read?.abort();read=null;publish(phase);return epoch;}
@@ -104,6 +109,40 @@ export function createSessionCoordinator(api:SessionApi) {
     const scopes=u?await api.memberScopes(tenantId,u,scopePage):null;if(token!==epoch)return null;
     return Object.freeze({locations:freezePage(locations),members:freezePage(members),warehouseId:w,staff:staff&&freezePage(staff),userId:u,scopes:scopes&&freezePage(scopes),confirmed});
   }
+  async function scopedBusiness(expected:Readonly<Tenant>,permission:'CRM_READ'|'TASK_READ',work:(tenantId:string,token:number,access:EffectiveAccess)=>Promise<BusinessView|null>){
+    await mutate(async token=>{
+      const before=await api.tenants();if(token!==epoch)return;
+      if(!before.some(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      const access=await api.myAccess(expected.tenantId);if(token!==epoch)return;
+      if(!access.permissions.includes(permission))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      const view=await work(expected.tenantId,token,access);if(token!==epoch||!view)return;
+      const latest=await api.myAccess(expected.tenantId);if(token!==epoch)return;
+      const after=await api.tenants();if(token!==epoch)return;
+      const current=after.find(t=>t.tenantId===expected.tenantId&&t.organizationId===expected.organizationId&&t.membershipRole===expected.membershipRole&&t.rbacEnforced===expected.rbacEnforced);
+      if(!current||!latest.permissions.includes(permission))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+      publish('selected',after,current,null,null,emptyAdmin,null,null,null,Object.freeze({...view,permissions:Object.freeze([...latest.permissions])}));
+    });
+  }
+  async function readCrm(tenantId:string,token:number,access:EffectiveAccess,page:number,filter:CustomerFilter,detailId:string|null,confirmed=false):Promise<CrmView|null>{
+    const list=await api.customers(tenantId,page,filter);if(token!==epoch)return null;
+    const detail=detailId?await api.company(tenantId,detailId):null;if(token!==epoch)return null;
+    return Object.freeze({kind:'crm',permissions:Object.freeze([...access.permissions]),list:freezePage(list),filter:Object.freeze({...filter}),detail:detail&&Object.freeze({...detail}),confirmed});
+  }
+  async function readTasks(tenantId:string,token:number,access:EffectiveAccess,offset:number,filter:TaskState|undefined,detailId:string|null,confirmed=false):Promise<TaskView|null>{
+    const items=await api.tasks(tenantId,offset,filter);if(token!==epoch)return null;
+    let userId:string|null=null;
+    if(access.permissions.includes('TASK_EXECUTE')||access.permissions.includes('TASK_MANAGE')){
+      try{userId=await api.myUserId();}catch(e){if(failureOf(e)!=='not-found')throw e;}
+      if(token!==epoch)return null;
+    }
+    const detail=detailId?await api.task(tenantId,detailId):null;if(token!==epoch)return null;
+    return Object.freeze({kind:'tasks',permissions:Object.freeze([...access.permissions]),items:Object.freeze(items.map(t=>Object.freeze({...t}))),offset,filter,detail:detail&&Object.freeze({...detail}),userId,confirmed});
+  }
+  async function guardedWrite<T>(tenantId:string,work:()=>Promise<T>):Promise<T>{
+    if(businessUnknown.has(tenantId))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
+    try{return await work();}catch(e){if(failureOf(e)==='unknown-outcome')businessUnknown.add(tenantId);throw e;}
+  }
+  function uncertain(tenantId:string):never{businessUnknown.add(tenantId);throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});}
   return {
     getSnapshot:()=>state,
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
@@ -290,6 +329,59 @@ export function createSessionCoordinator(api:SessionApi) {
         }
         if(!match||match.state!==(grant?'ACTIVE':'REVOKED'))throw Object.assign(new Error('unknown-outcome'),{name:'IamFailure',kind:'unknown-outcome'});
         return readWarehouse(tenantId,token,prev.locations.page,prev.members.page,w,u,0,0,true);
+      });
+    },
+    async loadCrm(page=0,filter:CustomerFilter={},detailId:string|null=null){
+      const expected=state.selected,previous=state.business;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      if(detailId&&(previous?.kind!=='crm'||!previous.list.items.some(c=>c.id===detailId&&c.type==='COMPANY'&&c.status==='ACTIVE')))return;
+      await scopedBusiness(expected,'CRM_READ',(tenantId,token,access)=>readCrm(tenantId,token,access,page,filter,detailId));
+    },
+    async saveCompany(name:string,edit=false){
+      const expected=state.selected,previous=state.business;
+      if(pending||creation||state.phase!=='selected'||!expected||previous?.kind!=='crm'||businessUnknown.has(expected.tenantId)||(edit&&!previous.detail))return;
+      const old=edit?previous.detail:null;
+      await scopedBusiness(expected,'CRM_READ',async(tenantId,token,access)=>{
+        if(!access.permissions.includes('CRM_WRITE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        if(old){const fresh=await api.company(tenantId,old.id);if(token!==epoch)return null;if(fresh.rowVersion!==old.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});}
+        const saved=await guardedWrite(tenantId,()=>api.saveCompany(tenantId,name,old));if(token!==epoch){businessUnknown.add(tenantId);return null;}
+        try{
+          const view=await readCrm(tenantId,token,access,0,{},saved.id,true);
+          if(!view||!view.detail||view.detail.rowVersion!==saved.rowVersion||view.detail.name!==saved.name)uncertain(tenantId);
+          return view;
+        }catch{uncertain(tenantId);}
+      });
+    },
+    async loadTasks(offset=0,filter?:TaskState,detailId:string|null=null){
+      const expected=state.selected,previous=state.business;
+      if(pending||creation||state.phase!=='selected'||!expected)return;
+      if(detailId&&(previous?.kind!=='tasks'||!previous.items.some(t=>t.id===detailId)))return;
+      await scopedBusiness(expected,'TASK_READ',(tenantId,token,access)=>readTasks(tenantId,token,access,offset,filter,detailId));
+    },
+    async createOwnTask(title:TaskTitle,dueAt:string){
+      const expected=state.selected,previous=state.business;
+      if(pending||creation||state.phase!=='selected'||!expected||previous?.kind!=='tasks'||!previous.userId||businessUnknown.has(expected.tenantId))return;
+      const requestKey=crypto.randomUUID();
+      await scopedBusiness(expected,'TASK_READ',async(tenantId,token,access)=>{
+        if(!access.permissions.includes('TASK_MANAGE')||!access.permissions.includes('TASK_EXECUTE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(token!==epoch)return null;
+        if(actor!==previous.userId)throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const saved=await guardedWrite(tenantId,()=>api.createOwnTask(tenantId,actor,title,dueAt,requestKey));if(token!==epoch){businessUnknown.add(tenantId);return null;}
+        try{const view=await readTasks(tenantId,token,access,0,undefined,saved.id,true);if(!view||!view.detail||view.detail.version!==saved.version||view.detail.state!==saved.state)uncertain(tenantId);return view;}catch{uncertain(tenantId);}
+      });
+    },
+    async moveTask(action:TaskMove){
+      const expected=state.selected,previous=state.business;
+      if(pending||creation||state.phase!=='selected'||!expected||previous?.kind!=='tasks'||!previous.detail||previous.userId!==previous.detail.assigneeUserId||businessUnknown.has(expected.tenantId))return;
+      const old=previous.detail,requestKey=crypto.randomUUID();
+      await scopedBusiness(expected,'TASK_READ',async(tenantId,token,access)=>{
+        if(!access.permissions.includes('TASK_EXECUTE'))throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        const actor=await api.myUserId();if(token!==epoch)return null;
+        const fresh=await api.task(tenantId,old.id);if(token!==epoch)return null;
+        if(actor!==fresh.assigneeUserId||actor!==previous.userId)throw Object.assign(new Error('denied'),{name:'IamFailure',kind:'denied'});
+        if(fresh.version!==old.version||fresh.state!==old.state)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        const saved=await guardedWrite(tenantId,()=>api.moveTask(tenantId,fresh,action,requestKey));if(token!==epoch){businessUnknown.add(tenantId);return null;}
+        try{const view=await readTasks(tenantId,token,access,0,undefined,saved.id,true);if(!view||!view.detail||view.detail.version!==saved.version||view.detail.state!==saved.state)uncertain(tenantId);return view;}catch{uncertain(tenantId);}
       });
     },
     async select(tenantId:string){

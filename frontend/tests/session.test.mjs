@@ -164,3 +164,25 @@ test('warehouse assignment verifies exact scope then clears on tenant change',as
   assert.equal(calls,1);assert.equal(c.getSnapshot().warehouse.confirmed,true);
   await c.select('b');assert.equal(c.getSnapshot().warehouse,null);
 });
+
+const businessPage=(items=[])=>({items,page:0,size:20,totalElements:items.length,totalPages:items.length?1:0});
+const businessCompany={tenantId:'a',id:'c',type:'COMPANY',name:'Company',regionZoneId:null,katoCode:null,status:'ACTIVE',rowVersion:0,primaryCategoryId:null};
+test('CRM fresh access required and business projection cleared by tenant switch',async()=>{
+  let reads=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CRM_READ']}),customers:async()=>{reads++;return businessPage()}}));
+  await c.refresh();await c.select('a');await c.loadCrm();assert.equal(reads,1);assert.equal(c.getSnapshot().business.kind,'crm');
+  await c.select('b');assert.equal(c.getSnapshot().business,null);
+});
+test('CRM unknown create is fenced after refresh and never automatically retried',async()=>{
+  let writes=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CRM_READ','CRM_WRITE']}),customers:async()=>businessPage(),saveCompany:async()=>{writes++;throw new IamFailure('unknown-outcome')}}));
+  await c.refresh();await c.select('a');await c.loadCrm();await c.saveCompany('Company');assert.equal(c.getSnapshot().failure,'unknown-outcome');
+  await c.refresh();await c.select('a');await c.loadCrm();assert.equal(c.getSnapshot().businessWriteHold,true);await c.saveCompany('Company');assert.equal(writes,1);
+});
+test('business result is discarded when epoch invalidated during read',async()=>{
+  const d=deferred();let started=false;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['CRM_READ']}),customers:async()=>{started=true;return d.promise}}));
+  await c.refresh();await c.select('a');const pending=c.loadCrm();while(!started)await new Promise(r=>setImmediate(r));
+  c.invalidate();d.resolve(businessPage());await pending;assert.equal(c.getSnapshot().business,null);
+});
+test('task list keeps read-only access and never requests arbitrary employee IDs',async()=>{
+  let identity=0;const c=createSessionCoordinator(api({myAccess:async()=>({...rbMy,permissions:['TASK_READ']}),tasks:async()=>[],myUserId:async()=>{identity++;return 'u'}}));
+  await c.refresh();await c.select('a');await c.loadTasks();assert.equal(c.getSnapshot().business.kind,'tasks');assert.equal(identity,0);assert.equal(c.getSnapshot().business.userId,null);
+});

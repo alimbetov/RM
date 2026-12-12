@@ -128,3 +128,18 @@ P0 означает необходимость для завершения со�
 | UI-GAP-05 | UP-27: у EVT Builder отдельного view ID в перечне 223 не найдено; определить, является ли он отдельным view или частью существующего, и связать с допущенным контрактом. | Дизайн-разрыв; staged management и активация остаются HOLD. |
 | UI-GAP-06 | Сверить `BUS-TASK-01/02` из процессного crosswalk с актуальными BSR и отдельно классифицировать технический `CORE-XD-05`. | Не считать наименования автоматически эквивалентными и не требовать фиктивный экран. |
 | UI-GAP-07 | Для read-only FX/finance определить фактически допустимые endpoints, scope, роли и состояние источников; отдельно подтвердить reporting publication/ACK. | До проверки нельзя обещать доступ к курсам/финансовым данным или активировать reporting. |
+
+
+## 22. RM-FE-GAZ-PARALLEL-P0 — revised development admission (2026-12-12)
+
+**Decision:** development of P0-1 CRM and Tasks no longer depends on final P0-0 release qualification. This supersedes sequential development scheduling in §21.2 only. All §21.3 acceptance conditions, MVP scope, feature gates, exact-SHA evidence, G1/G2, backend freeze, canonical FAS and production HOLD remain mandatory. Parent 29085a96b42a3568427e970226966689208c21ed: actual independent IAM 74/74, candidate dependency audit zero, existing primary HTTPS journey passed on 340421cf0a98. Expanded replay needs trusted browser recovery; separate Domain PostgreSQL shard failures open.
+
+| Track | Scope | Development admission | Release admission |
+|---|---|---|---|
+| A | IAM residual security, 14 BSR, mobile/prefix, registration/recovery | OPEN | HOLD |
+| B | CRM vertical slices and genuine owner contracts | OPEN | HOLD |
+| C | Tasks vertical slices, assignee and lifecycle owner predicates | OPEN | HOLD |
+| D | CRM–Tasks interaction/follow-up, selectors, independent BSR | OPEN after applicable contracts verified | HOLD |
+| E | Catalog / QR contracts and UX in parallel | DISCOVERY | HOLD |
+
+Initial P0-1 candidate uses CRM-P01, CRM-P03, partial CRM-P04, TSK-P01, TSK-P03 self only, TSK-P04 and TSK-P05. Existing root preview remains nonlive; functionality available only in closed native qualification route with selected confirmed tenant. CRM list is metadata, no PERSON names/contact PII; company create without optional KATO, update preserves server KATO and expectedVersion. Tasks read own created/assigned tasks, creates self only with existing profile userId and TASK_READ/MANAGE/EXECUTE; closed server TaskTitlePolicy; start/block/resume/complete only for current assignee and correct state/version. Server authorizes each operation. Re-read tenant/access before/after, no stale publication, no optimistic success, no automatic retry; ambiguous write fences current tenant in coordinator memory (not durable across reload). UI-GAP-02 remains for KATO, real person/contact PII, direct reports, follow-up and management. All initial views INTEGRATED_NOT_QUALIFIED, never count as complete full Customer 360. Native owner route findings FE-CRM-001 and FE-RAD-002 remain open. Historical 223-view CSV unchanged; record new status in current review. Production HOLD until all applicable gates including failed backend shards, security and business evidence close.

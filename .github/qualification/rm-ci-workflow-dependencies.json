@@ -237,7 +237,7 @@
     },
     {
       "path": ".github/workflows/rm-frontend-native-iam.yml",
-      "reviewedBlob": "d5d38cf4fda006cf466415cb4d814ce81cedc76b",
+      "reviewedBlob": "39d8fbbeca9c109a7b6df9ff966b567d7de544ed",
       "domainHint": "FRONTEND_IAM",
       "mandatoryRelease": false,
       "directReview": [
@@ -248,11 +248,14 @@
         "PLAYWRIGHT_NAVIGATION_RECOVERY",
         "DEPENDENCY_REMEDIATION_CANDIDATE",
         "INDEPENDENT_PG_IAM_BSR",
-        "FOREIGN_TENANT_AND_COOKIE_REPLAY"
+        "FOREIGN_TENANT_AND_COOKIE_REPLAY",
+        "CANONICAL_REMEDIATION_PROMOTION",
+        "CHROMIUM_COOKIE_REPLAY_RECOVERY",
+        "PARALLEL_CRM_TASKS"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "fc6c1caef6cbe1609cd0bae0f17526d3e1b90c04"
+      "previousReviewedBlob": "d5d38cf4fda006cf466415cb4d814ce81cedc76b"
     },
     {
       "path": ".github/workflows/rm-fx-r0-mock-qualification.yml",

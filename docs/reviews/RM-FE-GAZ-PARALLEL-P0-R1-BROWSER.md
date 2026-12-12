@@ -1,0 +1,3 @@
+# Parallel P0 browser product candidate
+
+The existing real HTTPS enterprise journey now additionally grants explicit CRM_WRITE, TASK_READ, TASK_MANAGE and TASK_EXECUTE to the owner working role; it creates and updates a company in React, reads that company through the employee UI, creates a self task with the existing profile fixture, executes OPEN → IN_PROGRESS → BLOCKED → IN_PROGRESS → COMPLETED with version checks, and verifies non-assignee detail denial via actual HTTP. This is authored evidence only, not an execution claim. The profile is initialized via existing API if absent; profile UI remains unqualified. No CRM follow-up link or direct-report assignment is claimed. All prior IAM and cross-tenant replay assertions retained.

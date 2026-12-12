@@ -33,7 +33,7 @@ async function choose(page,name){
   await expect(page.getByTestId('selected-tenant')).toContainText(name);
 }
 test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout',async({browser,baseURL})=>{
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   if(!baseURL||new URL(baseURL).protocol!=='https:')throw Error('HTTPS required');
   const password=process.env.RM_FE_IAM_PASSWORD,kato=process.env.RM_FE_IAM_KATO;
   if(!password||!kato)throw Error('Disposable fixtures required');
@@ -76,7 +76,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(owner.getByText('Browser Worker · BROWSER_WORKER',{exact:true})).toBeVisible();
     await button(owner,'Открыть полномочия').click();
     const matrix=owner.getByRole('region',{name:'Матрица полномочий'});
-    for(const permission of ['CRM_READ','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
+    for(const permission of ['CRM_READ','CRM_WRITE','TASK_READ','TASK_MANAGE','TASK_EXECUTE','ORGANIZATION_LOCATION_READ','ORGANIZATION_LOCATION_WRITE']){
       await matrix.getByRole('checkbox',{name:permission,exact:true}).check();
       await expect(matrix.getByRole('checkbox',{name:permission,exact:true})).toBeChecked();
     }
@@ -102,6 +102,41 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(scope.getByText('Складское назначение подтверждено серверным чтением.')).toBeVisible();
     const revoked=await call(owner,iam+'members/'+staff.userId+'/warehouse-scopes?page=0&size=20');
     expect(revoked.body.items.some(s=>s.warehouseId===warehouse.body.id&&s.state==='REVOKED')).toBe(true);
+    // Product vertical slice. All commands below originate in the React candidate.
+    await button(owner,'CRM — Клиенты').click();
+    const crm=owner.getByRole('region',{name:'Реестр клиентов'});
+    await crm.getByLabel('Наименование юридического лица').fill('Browser Customer LLP');
+    await button(crm,'Создать компанию').click();
+    const company=crm.getByRole('region',{name:'Карточка компании'});
+    await expect(company).toContainText('Browser Customer LLP');
+    await expect(crm.getByText('Компания подтверждена повторным чтением.')).toBeVisible();
+    await company.getByLabel('Новое название').fill('Browser Customer Updated LLP');
+    await button(company,'Сохранить компанию').click();
+    await expect(company).toContainText('Browser Customer Updated LLP');
+    await expect(company).toContainText('v1');
+    await button(employee,'CRM — Клиенты').click();
+    await expect(employee.getByRole('region',{name:'Реестр клиентов'})).toContainText('Browser Customer Updated LLP');
+    // Test fixture initializes the existing own profile endpoint; not a profile UI claim.
+    const profile=await call(owner,'iam/me/profile');
+    if(profile.status===404)expect((await call(owner,'iam/me/profile','PUT',{displayName:'Browser Owner',phoneE164:null,expectedVersion:0})).status).toBe(200);
+    else expect(profile.status).toBe(200);
+    await button(owner,'Tasks — Мои задачи').click();
+    const taskPanel=owner.getByRole('region',{name:'Мои задачи'});
+    await taskPanel.getByLabel('Вид задачи').selectOption('Review order');
+    await taskPanel.getByLabel('Срок (локальное время браузера)').fill(new Date(Date.now()+86400000).toISOString().slice(0,16));
+    await button(taskPanel,'Создать задачу себе').click();
+    const taskCard=taskPanel.getByRole('region',{name:'Карточка задачи'});
+    await expect(taskCard).toContainText('OPEN');
+    for(const [label,status,version] of [['Начать','IN_PROGRESS',1],['Заблокировать','BLOCKED',2],['Возобновить','IN_PROGRESS',3],['Завершить','COMPLETED',4]]){
+      await button(taskCard,label).click();
+      await expect(taskCard).toContainText(status+' · v'+version);
+      await expect(taskPanel.getByText('Задача подтверждена повторным чтением.')).toBeVisible();
+    }
+    const taskList=await call(owner,'tenants/'+tenant+'/tasks?limit=20&offset=0');
+    expect(taskList.status).toBe(200);
+    const createdTask=taskList.body.find(t=>t.title==='Review order'&&t.state==='COMPLETED'&&t.version===4);
+    expect(Boolean(createdTask)).toBe(true);
+    expect((await call(employee,'tenants/'+tenant+'/tasks/'+createdTask.id)).status).toBe(403);
     await button(owner,'Загрузить полномочия').click();
     await employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true}).uncheck();
     await expect(employeeCard.getByRole('checkbox',{name:'Browser Worker',exact:true})).not.toBeChecked();
@@ -140,10 +175,10 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const replay=await browser.newContext({ignoreHTTPSErrors:false});
     try {
       await replay.addCookies([saved]);
-      const response=await replay.request.get(new URL('api/v1/iam/me/tenants',baseURL).href);
-      expect(response.status()).toBe(401);
       const stale=await replay.newPage();
       await stale.goto(new URL('app/#iam-qualification',baseURL).href);
+      // Real Chromium CA trust, no Node TLS bypass.
+      expect((await call(stale,'iam/me/tenants')).status).toBe(401);
       await button(stale,'Проверить сессию').click();
       await expect(phase(stale)).toHaveText('anonymous');
       await expect(stale.getByTestId('tenant-choice')).toHaveCount(0);

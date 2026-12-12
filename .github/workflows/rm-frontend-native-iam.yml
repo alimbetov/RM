@@ -258,8 +258,8 @@ jobs:
           sha256sum frontend/package-lock.json > target/rm-fe-iam-remediation/baseline-lock.sha256
           cp -a frontend "$RUNNER_TEMP/rm-fe-iam-remediation"
           cd "$RUNNER_TEMP/rm-fe-iam-remediation"
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vite@7.3.8
-          npm update esbuild --package-lock-only --ignore-scripts
+          # The reviewed candidate lock is now canonical; check it without re-resolving.
+          git -C "$GITHUB_WORKSPACE" ls-files --error-unmatch frontend/package-lock.json
           out="$GITHUB_WORKSPACE/target/rm-fe-iam-remediation"
           cp package.json package-lock.json "$out/"
           sha256sum package.json package-lock.json > "$out/candidate.sha256"

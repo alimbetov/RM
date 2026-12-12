@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { createNativeIamCandidate, grantablePermissions } from '../api/nativeIam';
+import { BusinessPanel } from './BusinessPanel';
 import type { IdentityAction } from './coordinator';
 import { createSessionCoordinator, qualificationEnabled } from './coordinator';
 
@@ -81,7 +82,7 @@ export function QualificationApp() {
   const known=state.phase==='ready'||state.phase==='selected';
   if(!enabled)return <main><h1>Контекст очищен</h1><p>Для перехода в другой режим перезагрузите страницу. Если выход не был выполнен, серверная сессия может сохраняться.</p></main>;
   return <main className="iam-qualification" data-testid="iam-qualification">
-    <header><p className="eyebrow">RM / P0-0 / HTTPS QUALIFICATION</p><h1>Вход и предприятие</h1><p className="notice">Только локальный квалификационный контур. Реальные запросы IAM; CRM, Tasks и другие бизнес-действия не открыты.</p></header>
+    <header><p className="eyebrow">RM / P0-0 / HTTPS QUALIFICATION</p><h1>Вход и предприятие</h1><p className="notice">Только локальный квалификационный контур. Реальные запросы IAM, CRM и Tasks. Production release закрыт; остальные модули не открыты.</p></header>
     <section className="rm-panel" aria-label="Состояние сессии">
       <p role="status" data-testid="session-phase">{state.phase}</p>
       {state.failure&&<p role="alert">{messages[state.failure]}</p>}
@@ -211,6 +212,7 @@ export function QualificationApp() {
         {state.warehouse.warehouseId&&state.warehouse.userId&&<div className="rm-actions"><button disabled={!state.warehouse.locations.items.some(w=>w.id===state.warehouse?.warehouseId&&w.status==='ACTIVE')||!state.warehouse.members.items.some(m=>m.userId===state.warehouse?.userId&&m.status==='ACTIVE')} onClick={()=>void session.changeWarehouse(true)}>Назначить склад</button><button onClick={()=>void session.changeWarehouse(false)}>Отозвать назначение</button></div>}
       </>}
     </section>}
+    <BusinessPanel session={session} state={state}/>
     {state.creationPending&&<section className="rm-panel" role="alert" data-testid="enterprise-pending"><h2>Результат создания требует проверки</h2><p>Проверьте сессию и список предприятий. Отсутствие предприятия в списке не доказывает отмену операции. Повторное создание и выбор заблокированы в текущем контуре; не создавайте новый запрос после выхода или перезагрузки, пока результат не выяснен.</p></section>}
     {known&&!state.creationPending&&<form className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
       <h2>{state.tenants.length?'Создать дополнительное предприятие':'Создать первое предприятие'}</h2>

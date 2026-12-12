@@ -26,6 +26,16 @@ export type ShareCode = {token:string;expiresAt:string};
 export type Warehouse = {id:string;name:string;status:string;rowVersion:number};
 export type WarehouseScope = {warehouseId:string;userId:string;state:'ACTIVE'|'REVOKED';warehouseStatus:string;rowVersion:number};
 export type IamPage<T> = {items:T[];page:number;size:number;totalElements:number;totalPages:number};
+export type CustomerSummary = {id:string;type:'PERSON'|'COMPANY';companyLabel:string|null;regionZoneId:string|null;status:'ACTIVE'|'ARCHIVED';createdAt:string;rowVersion:number};
+export type Company = {tenantId:string;id:string;type:'COMPANY';name:string;regionZoneId:string|null;katoCode:string|null;status:'ACTIVE';rowVersion:number;primaryCategoryId:string|null};
+export const taskStates = Object.freeze(['OPEN','IN_PROGRESS','BLOCKED','COMPLETED','ARCHIVED','QUEUED','CANCELLED'] as const);
+export type TaskState = typeof taskStates[number];
+export const taskTitles = Object.freeze(['Prepare customer call','Review order','Check inventory','Review document','General operations'] as const);
+export type TaskTitle = typeof taskTitles[number];
+export type NativeTask = {tenantId:string;id:string;title:string;assigneeUserId:string;createdBy:string;state:TaskState;dueAt:string;version:number};
+export type TaskMove = 'start'|'block'|'resume'|'complete';
+export const taskTransitions = Object.freeze({start:['OPEN','IN_PROGRESS'],block:['IN_PROGRESS','BLOCKED'],resume:['BLOCKED','IN_PROGRESS'],complete:['IN_PROGRESS','COMPLETED']} as const);
+export type CustomerFilter = {type?:'PERSON'|'COMPANY';status?:'ACTIVE'|'ARCHIVED';companyNameContains?:string};
 export type IdentityProof = {challengeId:string;proof:string;password:string};
 export type OnboardedTenant = {tenantId:string;organizationId:string;ownerUserId:string};
 export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'conflict'|'rate-limit'|'unavailable'|'unknown-outcome'|'invalid-response';
@@ -80,6 +90,20 @@ function scopeRow(x:unknown):WarehouseScope|null{
   if(!isObject(x)||!isUuid(x.warehouseId)||!isUuid(x.userId)||(x.state!=='ACTIVE'&&x.state!=='REVOKED')||typeof x.warehouseStatus!=='string'||!integer(x.rowVersion))return null;
   return {warehouseId:x.warehouseId,userId:x.userId,state:x.state,warehouseStatus:x.warehouseStatus,rowVersion:x.rowVersion};
 }
+function nullableString(x:unknown):x is string|null{return x===null||typeof x==='string';}
+function customerSummary(x:unknown):CustomerSummary|null{
+  if(!isObject(x)||!isUuid(x.id)||(x.type!=='PERSON'&&x.type!=='COMPANY')||!nullableString(x.companyLabel)||!nullableString(x.regionZoneId)||(x.status!=='ACTIVE'&&x.status!=='ARCHIVED')||!dateTime(x.createdAt)||!integer(x.rowVersion))return null;
+  if(x.type==='PERSON'&&x.companyLabel!==null)return null;
+  return {id:x.id,type:x.type,companyLabel:x.companyLabel,regionZoneId:x.regionZoneId,status:x.status,createdAt:x.createdAt,rowVersion:x.rowVersion};
+}
+function company(x:unknown,tenantId:string,id?:string):Company|null{
+  if(!isObject(x)||x.tenantId!==tenantId||!isUuid(x.id)||(id!==undefined&&x.id!==id)||x.type!=='COMPANY'||typeof x.name!=='string'||!x.name.trim()||!nullableString(x.regionZoneId)||!nullableString(x.katoCode)||x.status!=='ACTIVE'||!integer(x.rowVersion)||!(x.primaryCategoryId===null||isUuid(x.primaryCategoryId)))return null;
+  return {tenantId,id:x.id,type:'COMPANY',name:x.name,regionZoneId:x.regionZoneId,katoCode:x.katoCode,status:'ACTIVE',rowVersion:x.rowVersion,primaryCategoryId:x.primaryCategoryId};
+}
+function taskRow(x:unknown,tenantId:string,id?:string):NativeTask|null{
+  if(!isObject(x)||x.tenantId!==tenantId||!isUuid(x.id)||(id!==undefined&&x.id!==id)||typeof x.title!=='string'||!isUuid(x.assigneeUserId)||!isUuid(x.createdBy)||typeof x.state!=='string'||!taskStates.some(s=>s===x.state)||!dateTime(x.dueAt)||!integer(x.version))return null;
+  return {tenantId,id:x.id,title:x.title,assigneeUserId:x.assigneeUserId,createdBy:x.createdBy,state:x.state as TaskState,dueAt:x.dueAt,version:x.version};
+}
 export function iamBase(location:URL):string {
   if(location.protocol!=='https:'||location.username||location.password||!location.pathname.endsWith('/app/')&&!location.pathname.endsWith('/app/index.html'))throw new IamFailure('denied');
   return new URL('../api/v1/iam/',location).pathname;
@@ -132,7 +156,63 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     if(!integer(page)||page>2147483647)throw new IamFailure('invalid');
     return 'page='+page+'&size=20';
   }
+  function domainPath(tenantId:string,domain:'crm/customers'|'tasks',id?:string){
+    if(!isUuid(tenantId)||(id!==undefined&&!isUuid(id)))throw new IamFailure('invalid');
+    return 'tenants/'+tenantId+'/'+domain+(id===undefined?'':'/'+id);
+  }
+  function validateName(name:string){if(typeof name!=='string'||!name.trim()||name.trim().length>200)throw new IamFailure('invalid');}
+  function validateKey(key:string){if(typeof key!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(key))throw new IamFailure('invalid');}
   return {
+    async customers(tenantId:string,page:number,filter:CustomerFilter={},signal?:AbortSignal):Promise<IamPage<CustomerSummary>>{
+      const q=new URLSearchParams(pageQuery(page));
+      if(filter.type!==undefined){if(filter.type!=='PERSON'&&filter.type!=='COMPANY')throw new IamFailure('invalid');q.set('type',filter.type);}
+      if(filter.status!==undefined){if(filter.status!=='ACTIVE'&&filter.status!=='ARCHIVED')throw new IamFailure('invalid');q.set('status',filter.status);}
+      if(filter.companyNameContains!==undefined){if(filter.companyNameContains.length>100)throw new IamFailure('invalid');if(filter.companyNameContains.trim())q.set('companyNameContains',filter.companyNameContains.trim());}
+      return pageResult(await json(await request(domainPath(tenantId,'crm/customers')+'?'+q,'GET',200,undefined,undefined,signal)),page,customerSummary,c=>c.id);
+    },
+    async company(tenantId:string,id:string,signal?:AbortSignal):Promise<Company>{
+      const v=company(await json(await request(domainPath(tenantId,'crm/customers',id),'GET',200,undefined,undefined,signal)),tenantId,id);
+      if(!v)throw new IamFailure('invalid-response');return v;
+    },
+    async saveCompany(tenantId:string,name:string,previous:Company|null,signal?:AbortSignal):Promise<Company>{
+      validateName(name);
+      if(previous&&(previous.tenantId!==tenantId||previous.type!=='COMPANY'||previous.status!=='ACTIVE'||!integer(previous.rowVersion)||!(previous.katoCode===null||/^[0-9]{9}$/.test(previous.katoCode))))throw new IamFailure('invalid');
+      const path=previous?domainPath(tenantId,'crm/customers',previous.id)+'/company':domainPath(tenantId,'crm/customers')+'/companies';
+      const body=previous?{name:name.trim(),katoCode:previous.katoCode,expectedVersion:previous.rowVersion}:{name:name.trim(),katoCode:null};
+      return exclusive(async()=>{
+        const result=company(await json(await post(path,previous?200:201,body,signal,previous?'PUT':'POST'),true),tenantId,previous?.id);
+        if(!result||result.name!==name.trim()||(previous?result.rowVersion!==previous.rowVersion+1:result.rowVersion!==0))throw new IamFailure('unknown-outcome');
+        return result;
+      });
+    },
+    async myUserId(signal?:AbortSignal):Promise<string>{
+      const v=await json(await request('me/profile','GET',200,undefined,undefined,signal));
+      if(!isObject(v)||!isUuid(v.userId))throw new IamFailure('invalid-response');return v.userId;
+    },
+    async tasks(tenantId:string,offset:number,state?:TaskState,signal?:AbortSignal):Promise<NativeTask[]>{
+      if(!integer(offset)||offset>100000||state!==undefined&&!taskStates.includes(state))throw new IamFailure('invalid');
+      const q=new URLSearchParams({limit:'20',offset:String(offset)});if(state)q.set('state',state);
+      const rows=parsedList(await json(await request(domainPath(tenantId,'tasks')+'?'+q,'GET',200,undefined,undefined,signal)),x=>taskRow(x,tenantId),t=>t.id);
+      if(rows.length>20||state&&rows.some(t=>t.state!==state))throw new IamFailure('invalid-response');return rows;
+    },
+    async task(tenantId:string,id:string,signal?:AbortSignal):Promise<NativeTask>{
+      const v=taskRow(await json(await request(domainPath(tenantId,'tasks',id),'GET',200,undefined,undefined,signal)),tenantId,id);
+      if(!v)throw new IamFailure('invalid-response');return v;
+    },
+    async createOwnTask(tenantId:string,userId:string,title:TaskTitle,dueAt:string,requestKey:string,signal?:AbortSignal):Promise<NativeTask>{
+      if(!isUuid(userId)||!taskTitles.includes(title)||!dateTime(dueAt))throw new IamFailure('invalid');validateKey(requestKey);
+      return exclusive(async()=>{
+        const v=taskRow(await json(await post(domainPath(tenantId,'tasks'),200,{title,assigneeUserId:userId,dueAt,requestKey},signal),true),tenantId);
+        if(!v||v.assigneeUserId!==userId||v.createdBy!==userId||v.title!==title||Date.parse(v.dueAt)!==Date.parse(dueAt))throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async moveTask(tenantId:string,task:NativeTask,action:TaskMove,requestKey:string,signal?:AbortSignal):Promise<NativeTask>{
+      if(!Object.prototype.hasOwnProperty.call(taskTransitions,action)||task.tenantId!==tenantId||!integer(task.version)||task.state!==taskTransitions[action][0])throw new IamFailure('invalid');validateKey(requestKey);
+      return exclusive(async()=>{
+        const v=taskRow(await json(await post(domainPath(tenantId,'tasks',task.id)+'/'+action,200,{expectedVersion:task.version,requestKey},signal),true),tenantId,task.id);
+        if(!v||v.assigneeUserId!==task.assigneeUserId||v.state!==taskTransitions[action][1]||v.version!==task.version+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
     async issueShareCode(tenantId:string,signal?:AbortSignal):Promise<ShareCode>{
       if(!isUuid(tenantId))throw new IamFailure('invalid');
       return exclusive(async()=>{

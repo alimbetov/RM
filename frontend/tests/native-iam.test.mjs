@@ -111,3 +111,42 @@ test('scope reads require exact warehouse and user; writes use PUT DELETE',async
   await client.changeWarehouseScope(id,org,id,true);await client.changeWarehouseScope(id,org,id,false);
   assert.deepEqual(calls.filter(c=>c.init.method!=='GET').map(c=>c.init.method),['PUT','DELETE']);
 });
+
+const companyFixture={tenantId:id,id:org,type:'COMPANY',name:'Company',regionZoneId:null,katoCode:null,status:'ACTIVE',rowVersion:0,primaryCategoryId:null};
+const taskFixture={tenantId:id,id:org,title:'Review order',assigneeUserId:id,createdBy:id,state:'OPEN',dueAt:'2027-01-01T10:00:00Z',version:0};
+test('CRM company page preserves masked person and uses exact encoded query',async()=>{
+  const person={id:org,type:'PERSON',companyLabel:null,regionZoneId:null,status:'ACTIVE',createdAt:'2026-12-01T00:00:00Z',rowVersion:0};
+  const {client,calls}=fixture([json({items:[person],page:0,size:20,totalElements:1,totalPages:1}),json({items:[{...person,companyLabel:'PII'}],page:0,size:20,totalElements:1,totalPages:1})]);
+  assert.equal((await client.customers(id,0,{status:'ACTIVE'})).items[0].companyLabel,null);
+  assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/crm/customers?page=0&size=20&status=ACTIVE');
+  await assert.rejects(client.customers(id,0),{kind:'invalid-response'});
+});
+test('CRM create and versioned update use CSRF and preserve optional KATO',async()=>{
+  const {client,calls}=fixture([csrf(),json(companyFixture,201),csrf(),json({...companyFixture,name:'Updated',rowVersion:1})]);
+  const created=await client.saveCompany(id,'Company',null);
+  await client.saveCompany(id,'Updated',created);
+  assert.equal(calls[1].path,'/rm/api/v1/tenants/'+id+'/crm/customers/companies');
+  assert.equal(calls[3].init.method,'PUT');
+  assert.deepEqual(JSON.parse(calls[3].init.body),{name:'Updated',katoCode:null,expectedVersion:0});
+});
+test('CRM rejects foreign company and malformed write response',async()=>{
+  const {client}=fixture([json({...companyFixture,tenantId:org}),csrf(),json({...companyFixture,id:'bad'},201)]);
+  await assert.rejects(client.company(id,org),{kind:'invalid-response'});
+  await assert.rejects(client.saveCompany(id,'Company',null),{kind:'unknown-outcome'});
+});
+test('task list and self creation use closed title vocabulary and request key',async()=>{
+  const {client,calls}=fixture([json([taskFixture]),csrf(),json(taskFixture)]);
+  assert.equal((await client.tasks(id,0,'OPEN'))[0].id,org);
+  await assert.rejects(client.createOwnTask(id,id,'Free text',taskFixture.dueAt,'stable-key'),{kind:'invalid'});
+  await client.createOwnTask(id,id,'Review order',taskFixture.dueAt,'stable-key');
+  assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/tasks?limit=20&offset=0&state=OPEN');
+  assert.deepEqual(JSON.parse(calls[2].init.body),{title:'Review order',assigneeUserId:id,dueAt:taskFixture.dueAt,requestKey:'stable-key'});
+});
+test('task transitions validate state and use versioned payload without retry',async()=>{
+  const {client,calls}=fixture([csrf(),json({...taskFixture,state:'IN_PROGRESS',version:1}),csrf(),new Error('lost')]);
+  await assert.rejects(client.moveTask(id,taskFixture,'complete','stable-key'),{kind:'invalid'});
+  const moved=await client.moveTask(id,taskFixture,'start','stable-key');
+  assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:0,requestKey:'stable-key'});
+  await assert.rejects(client.moveTask(id,moved,'complete','another-key'),{kind:'unknown-outcome'});
+  assert.equal(calls.length,4);
+});
