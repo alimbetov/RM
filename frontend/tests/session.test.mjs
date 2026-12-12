@@ -41,3 +41,46 @@ test('401 and failed read after login do not grant a context; snapshots are immu
   const c=createSessionCoordinator(api({tenants:async()=>{throw new IamFailure('unauthenticated',401)}}));await c.login('demo@example.test','fixture');assert.equal(c.getSnapshot().phase,'anonymous');assert.equal(c.getSnapshot().selected,null);
   const good=createSessionCoordinator(api());await good.refresh();assert.throws(()=>{good.getSnapshot().tenants[0].displayName='changed'});assert.equal(good.getSnapshot().tenants[0].displayName,'A');
 });
+
+const details={legalName:'Example LLP',displayName:'Example',countryCode:'KZ',additional:false};
+test('first enterprise uses fresh stable UUID and confirms membership without selecting',async()=>{
+  let list=[],calls=0,request;
+  const c=createSessionCoordinator(api({tenants:async()=>list,createTenant:async draft=>{
+    calls++;request=draft;list=[{...a,tenantId:draft.tenantId,displayName:draft.displayName}];
+    return {tenantId:draft.tenantId,organizationId:a.organizationId,ownerUserId:'owner'};
+  }}));
+  await c.refresh();await c.createEnterprise(details);
+  assert.match(request.tenantId,/^[0-9a-f-]{36}$/i);assert.equal(request.additional,false);
+  assert.equal(calls,1);assert.equal(c.getSnapshot().creationPending,false);
+  assert.equal(c.getSnapshot().selected,null);assert.equal(c.getSnapshot().tenants[0].tenantId,request.tenantId);
+});
+test('unknown creation never retries or creates new UUID while absent, then reconciles by OWNER',async()=>{
+  let list=[],calls=0,request;
+  const c=createSessionCoordinator(api({tenants:async()=>list,createTenant:async draft=>{calls++;request=draft;throw new IamFailure('unknown-outcome')}}));
+  await c.refresh();await c.createEnterprise(details);
+  assert.equal(c.getSnapshot().creationPending,true);assert.equal(c.getSnapshot().failure,'unknown-outcome');
+  await c.refresh();await c.createEnterprise(details);assert.equal(calls,1);
+  list=[{...a,tenantId:request.tenantId,displayName:'Example',membershipRole:'MEMBER'}];
+  await c.refresh();assert.equal(c.getSnapshot().creationPending,true);
+  list=[{...list[0],membershipRole:'OWNER'}];await c.refresh();
+  assert.equal(c.getSnapshot().creationPending,false);assert.equal(c.getSnapshot().selected,null);assert.equal(calls,1);
+});
+test('additional creation requires fresh nonempty list; post-read failure retains fence',async()=>{
+  let list=[a],reads=0,calls=0;
+  const c=createSessionCoordinator(api({tenants:async()=>{if(++reads===3)throw new IamFailure('unavailable');return list},createTenant:async draft=>{calls++;assert.equal(draft.additional,true);return {tenantId:draft.tenantId,organizationId:'org',ownerUserId:'owner'}}}));
+  await c.refresh();await c.createEnterprise({...details,additional:true});assert.equal(calls,1);
+  assert.equal(c.getSnapshot().creationPending,true);await c.refresh();assert.equal(c.getSnapshot().creationPending,true);
+  await c.logout();assert.equal(c.getSnapshot().creationPending,false);
+});
+test('changed membership prevents submitting wrong first/additional command',async()=>{
+  let list=[],calls=0;
+  const c=createSessionCoordinator(api({tenants:async()=>list,createTenant:async()=>{calls++;throw Error('unexpected')}}));
+  await c.refresh();list=[a];await c.createEnterprise(details);assert.equal(calls,0);assert.equal(c.getSnapshot().failure,'conflict');
+});
+test('invalidation during create cannot publish old enterprise or restore pending state',async()=>{
+  const d=deferred();let calls=0,request;
+  const c=createSessionCoordinator(api({tenants:async()=>[],createTenant:async draft=>{calls++;request=draft;return d.promise}}));
+  await c.refresh();const work=c.createEnterprise(details);await Promise.resolve();await Promise.resolve();
+  assert.equal(calls,1);c.invalidate();d.resolve({tenantId:request.tenantId,organizationId:'org',ownerUserId:'owner'});await work;
+  assert.equal(c.getSnapshot().phase,'idle');assert.equal(c.getSnapshot().creationPending,false);assert.equal(c.getSnapshot().busy,false);
+});
