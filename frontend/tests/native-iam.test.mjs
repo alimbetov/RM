@@ -368,3 +368,20 @@ test('return reception proof requires approved UAT return and correct opaque for
  assert.equal((await client.issueReturnProof(row,'stable-key')).generation,1);
  assert.equal(calls[1].path,'/rm/api/v1/buyer/tenants/'+id+'/returns/'+org+'/reception-proof');
 });
+
+test('staff return transport binds tenant warehouse and versioned receive transition',async()=>{
+ const row={tenantId:id,returnId:org,orderId:id,warehouseId:org,state:'APPROVED',rowVersion:2,reasonCode:'DEFECT',policyVersion:'UAT_1',createdAt:taskFixture.dueAt};
+ const {client,calls}=fixture([json([row]),json({summary:row,lines:[{orderLineId:id,quantity:1}],events:[]}),csrf(),json({returnId:org,state:'RECEIVED',version:4,evidenceId:id})]);
+ assert.equal((await client.staffReturns(id,org))[0].returnId,org);
+ const detail=await client.staffReturn(id,org,org);
+ assert.equal((await client.changeReturn(id,org,detail.summary,{kind:'receive',proof:'A'.repeat(43)},'stable-key')).rowVersion,4);
+ assert.deepEqual(JSON.parse(calls[3].init.body),{expectedVersion:2,requestKey:'stable-key',rawProof:'A'.repeat(43)});
+});
+test('return review disallows unapproved transitions and non-UAT policy',async()=>{
+ const row={tenantId:id,returnId:org,orderId:id,warehouseId:org,state:'REQUESTED',rowVersion:0,reasonCode:'DEFECT',policyVersion:'UAT_1',createdAt:taskFixture.dueAt};
+ const {client,calls}=fixture([csrf(),json({tenantId:id,returnId:org,state:'UNDER_REVIEW',rowVersion:1,decisionEventId:id})]);
+ await assert.rejects(client.changeReturn(id,null,row,{kind:'approve'},'stable-key'),{kind:'invalid'});
+ await assert.rejects(client.changeReturn(id,null,{...row,policyVersion:'OTHER'},{kind:'review'},'stable-key'),{kind:'invalid'});
+ assert.equal((await client.changeReturn(id,null,row,{kind:'review'},'stable-key')).state,'UNDER_REVIEW');
+ assert.deepEqual(JSON.parse(calls[1].init.body),{expectedVersion:0,requestKey:'stable-key',policyVersion:'UAT_1'});
+});

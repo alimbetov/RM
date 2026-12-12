@@ -1,6 +1,7 @@
 import type {FormEvent} from 'react';
 import {CatalogPanel} from './CatalogPanel';
 import {CommercePanel} from './CommercePanel';
+import {ReturnPanel} from './ReturnPanel';
 import {contractTransitions} from '../api/nativeIam';
 import {taskTitles,taskStates,taskTransitions,interactionKinds} from '../api/nativeIam';
 import type {CustomerFilter,TaskTitle,TaskState,TaskMove} from '../api/nativeIam';
@@ -19,12 +20,24 @@ export function BusinessPanel({session,state}:{session:ReturnType<typeof createS
     void session.loadCrm(0,filter);
   }
   function save(e:FormEvent<HTMLFormElement>,edit=false,person=false){e.preventDefault();const d=new FormData(e.currentTarget),name=String(d.get('name')??'');if(d.has('kato'))void session.saveCustomerRegion(name,person?'PERSON':'COMPANY',edit,String(d.get('kato')??''));else if(person)void session.savePerson(name,edit);else void session.saveCompany(name,edit);}
-  return <section className="rm-panel" aria-label="Рабочие модули CRM и Tasks">
+  const permissions=state.rbac?.my?.permissions??view?.permissions;
+  const allowed=(p:string)=>!permissions||permissions.includes(p);
+  return <section className="rm-panel rm-workspace" aria-label="Рабочие модули CRM и Tasks">
     <h2>Рабочие модули</h2><p>Закрытая HTTPS-квалификация. Реальные данные выбранного предприятия, доступ определяет сервер.</p>
-    <nav className="rm-actions" aria-label="Модули предприятия"><button aria-pressed={view?.kind==='crm'} onClick={()=>void session.loadCrm()}>CRM — Клиенты</button><button aria-pressed={view?.kind==='tasks'} onClick={()=>void session.loadTasks()}>Tasks — Мои задачи</button><button aria-pressed={view?.kind==='catalog'} onClick={()=>void session.loadCatalog()}>Catalog — Товары и услуги</button><button aria-pressed={view?.kind==='inventory'} onClick={()=>void session.loadInventory()}>Inventory — Склад</button><button aria-pressed={view?.kind==='sales'} onClick={()=>void session.loadSales()}>Sales — Заказы</button></nav>
+    <aside className="rm-enterprise-sidebar"><p className="eyebrow">ПРЕДПРИЯТИЕ</p><strong>{state.selected.displayName}</strong><p className="rm-muted">{state.selected.membershipRole}</p><nav aria-label="Модули предприятия">
+      <button disabled={!allowed('CRM_READ')} aria-pressed={view?.kind==='crm'} onClick={()=>void session.loadCrm()}>CRM — Клиенты</button>
+      <button disabled={!allowed('TASK_READ')} aria-pressed={view?.kind==='tasks'} onClick={()=>void session.loadTasks()}>Tasks — Мои задачи</button>
+      <button disabled={!allowed('CATALOG_READ')} aria-pressed={view?.kind==='catalog'} onClick={()=>void session.loadCatalog()}>Catalog — Товары и услуги</button>
+      <button disabled={!allowed('INVENTORY_STOCK_READ')} aria-pressed={view?.kind==='inventory'} onClick={()=>void session.loadInventory()}>Inventory — Склад</button>
+      <button disabled={!allowed('SALES_ORDER_READ')} aria-pressed={view?.kind==='sales'} onClick={()=>void session.loadSales()}>Sales — Заказы</button>
+      <button disabled={!allowed('SALES_RETURN_REVIEW')} aria-pressed={view?.kind==='returns'&&view.mode==='seller'} onClick={()=>void session.loadReturns('seller')}>Returns — Продавец</button>
+      <button disabled={!allowed('SALES_ORDER_READ')||!allowed('INVENTORY_STOCK_READ')} aria-pressed={view?.kind==='returns'&&view.mode==='warehouse'} onClick={()=>void session.loadReturns('warehouse')}>Returns — Склад</button>
+    </nav><p className="rm-muted">{permissions?'Права из последнего серверного снимка':'Права будут проверены при открытии модуля.'}</p></aside>
+    <div className="rm-enterprise-content">
     {hold&&<p role="alert">Неизвестный исход предыдущей бизнес-команды. Запись заблокирована до ручной сверки результата. Перезагрузка не доказывает отмену операции.</p>}
     <CatalogPanel session={session} state={state}/>
     <CommercePanel session={session} state={state}/>
+    <ReturnPanel session={session} state={state}/>
     {view?.kind==='crm'&&<section data-view-id="CRM-P01" aria-label="Реестр клиентов">
       <h3>Клиенты</h3><button onClick={()=>void session.loadKato()}>Загрузить регионы КАТО</button>
       {view.confirmed&&<p role="status">Компания подтверждена повторным чтением.</p>}
@@ -93,5 +106,6 @@ export function BusinessPanel({session,state}:{session:ReturnType<typeof createS
         {!view.manager&&view.permissions.includes('TASK_EXECUTE')&&view.userId===view.detail.assigneeUserId&&!hold&&<div data-view-id="TSK-P05" className="rm-actions">{(Object.keys(taskTransitions) as TaskMove[]).filter(a=>taskTransitions[a][0]===view.detail?.state).map(a=><button key={a} onClick={()=>void session.moveTask(a)}>{moveLabels[a]}</button>)}</div>}
       </section>}
     </section>}
+  </div>
   </section>;
 }

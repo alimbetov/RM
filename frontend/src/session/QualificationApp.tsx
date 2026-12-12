@@ -81,8 +81,8 @@ export function QualificationApp() {
   },[session,state.share]);
   const known=state.phase==='ready'||state.phase==='selected';
   if(!enabled)return <main><h1>Контекст очищен</h1><p>Для перехода в другой режим перезагрузите страницу. Если выход не был выполнен, серверная сессия может сохраняться.</p></main>;
-  return <main className="iam-qualification" data-testid="iam-qualification">
-    <header><p className="eyebrow">RM / ENTERPRISE WORKSPACE / HTTPS QUALIFICATION</p><h1>Рабочее пространство предприятия</h1><p className="notice">Только локальный квалификационный контур. Реальные запросы IAM, CRM, Tasks, Catalog и Storefront. Production release закрыт; прочие модули не открыты.</p></header>
+  return <main className="iam-qualification rm-enterprise" data-testid="iam-qualification">
+    <header><p className="eyebrow">RM / ENTERPRISE WORKSPACE / HTTPS QUALIFICATION</p><h1>Рабочее пространство предприятия</h1><p className="notice">Только локальный квалификационный контур. Реальные запросы IAM, CRM, Tasks, Catalog, Storefront, Inventory, Sales и Returns. Production release закрыт.</p></header>
     <section className="rm-panel" aria-label="Состояние сессии">
       <p role="status" data-testid="session-phase">{state.phase}</p>
       {state.failure&&<p role="alert">{messages[state.failure]}</p>}
