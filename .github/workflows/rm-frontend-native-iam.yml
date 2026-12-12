@@ -29,6 +29,7 @@ jobs:
           git rev-parse HEAD > target/rm-fe-iam/sha.txt
           git ls-tree -r HEAD -- frontend .github/workflows/rm-frontend-native-iam.yml > target/rm-fe-iam/source.txt
           node --version > target/rm-fe-iam/node.txt
+          node --check frontend/tests/e2e/native-iam-enterprise-journey.spec.mjs
           (cd frontend && npm test) | tee target/rm-fe-iam/fixtures.tap
       - uses: actions/upload-artifact@v4
         if: always()

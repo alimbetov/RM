@@ -78,6 +78,10 @@ export type PickReceipt={orderId:string;warehouseId:string;status:PickingQueueRo
 export type PickupPreview={orderId:string;warehouseId:string;status:'READY_FOR_PICKUP';lines:number;expiresAt:string;rowVersion:number};
 export type PickupReceipt={handoverId:string;orderId:string;warehouseId:string;status:'COMPLETED';fulfilledLines:number;completedAt:string};
 export type BuyerOrder={orderId:string;tenantId:string;status:OrderState};
+export type BuyerLine={orderLineId:string;title:string;quantity:number;unitPrice:number;currency:string};
+export type BuyerDetail=BuyerOrder & {publicRef:string;rowVersion:number;totalAmount:number;currency:string;lines:BuyerLine[]};
+export type ReturnSummary={tenantId:string;returnId:string;orderId:string;warehouseId:string;state:string;rowVersion:number;reasonCode:string;policyVersion:string;createdAt:string};
+export const returnStates=Object.freeze(['REQUESTED','UNDER_REVIEW','APPROVED','REJECTED','AWAITING_RECEIPT','RECEIVED','INSPECTED','RESTOCKED','DISPOSED','QUARANTINED','CANCELLED_BY_BUYER']);
 export type BuyerReference={publicRef:string;generation:number;rowVersion:number;issuedAt:string};
 export type BuyerProof={rawProof:string;expiresAt:string;generation:number};
 export type ManualLine={offerId:string;quantity:number;expectedOfferVersion:number};
@@ -758,6 +762,39 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       if(!/^[A-Za-z0-9_-]{32}$/.test(ref)||!isUuid(order.orderId)||!isUuid(order.tenantId))throw new IamFailure('invalid');
       const v=await json(await request('buyer/orders/by-qr/'+ref,'GET',200));
       return isObject(v)&&v.publicRef===ref&&v.orderId===order.orderId&&v.tenantId===order.tenantId&&v.status===order.status;
+    },
+    async buyerDetail(ref:string,order:BuyerOrder):Promise<BuyerDetail>{
+      if(!/^[A-Za-z0-9_-]{32}$/.test(ref)||!isUuid(order.orderId)||!isUuid(order.tenantId))throw new IamFailure('invalid');
+      const v=await json(await request('buyer/orders/by-qr/'+ref,'GET',200));
+      if(!isObject(v)||v.publicRef!==ref||v.orderId!==order.orderId||v.tenantId!==order.tenantId||v.status!==order.status||!integer(v.rowVersion)||!quantityNumber(v.totalAmount)||v.totalAmount<0||typeof v.currency!=='string'||! /^[A-Z]{3}$/.test(v.currency))throw new IamFailure('invalid-response');
+      const lines=parsedList(v.lines,x=>{
+        if(!isObject(x)||!isUuid(x.orderLineId)||typeof x.title!=='string'||!integer(x.quantity)||x.quantity<1||!quantityNumber(x.unitPrice)||x.unitPrice<0||typeof x.currency!=='string'||x.currency!==v.currency)return null;
+        return {orderLineId:x.orderLineId,title:x.title,quantity:x.quantity,unitPrice:x.unitPrice,currency:x.currency};
+      },x=>x.orderLineId);
+      if(lines.length<1||lines.length>100)throw new IamFailure('invalid-response');
+      return {...order,publicRef:ref,rowVersion:v.rowVersion,totalAmount:v.totalAmount,currency:v.currency,lines};
+    },
+    async buyerReturns(page=0):Promise<ReturnSummary[]>{
+      const rows=parsedList(await json(await request('buyer/returns?'+pageQuery(page),'GET',200)),x=>{
+        if(!isObject(x)||!isUuid(x.tenantId)||!isUuid(x.returnId)||!isUuid(x.orderId)||!isUuid(x.warehouseId)||typeof x.state!=='string'||!returnStates.includes(x.state)||!integer(x.rowVersion)||typeof x.reasonCode!=='string'||typeof x.policyVersion!=='string'||!dateTime(x.createdAt))return null;
+        return {tenantId:x.tenantId,returnId:x.returnId,orderId:x.orderId,warehouseId:x.warehouseId,state:x.state,rowVersion:x.rowVersion,reasonCode:x.reasonCode,policyVersion:x.policyVersion,createdAt:x.createdAt};
+      },x=>x.returnId);
+      if(rows.length>20)throw new IamFailure('invalid-response');return rows;
+    },
+    async requestBuyerReturn(order:BuyerDetail,lineId:string,quantity:number,reason:string,key:string):Promise<string>{
+      const line=order.lines.find(l=>l.orderLineId===lineId);
+      if(order.status!=='COMPLETED'||!line||!integer(quantity)||quantity<1||quantity>line.quantity||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,39}$/.test(reason)||!/^[A-Za-z0-9_-]{32}$/.test(order.publicRef))throw new IamFailure('invalid');validateKey(key);
+      return exclusive(async()=>{
+        const v=await json(await post('buyer/orders/by-qr/'+order.publicRef+'/returns',200,{orderLineId:lineId,quantity,reasonCode:reason,policyVersion:'UAT_1',requestKey:key}),true);
+        if(!isObject(v)||v.tenantId!==order.tenantId||v.orderId!==order.orderId||v.orderLineId!==lineId||v.quantity!==quantity||v.state!=='REQUESTED'||!isUuid(v.requestId))throw new IamFailure('unknown-outcome');
+        return v.requestId;
+      });
+    },
+    async buyerReturnMatches(order:BuyerDetail,id:string,lineId:string,quantity:number,reason:string):Promise<boolean>{
+      if(!isUuid(id))throw new IamFailure('invalid');
+      const v=await json(await request('buyer/tenants/'+order.tenantId+'/returns/'+id,'GET',200));
+      if(!isObject(v)||!isObject(v.summary)||v.summary.tenantId!==order.tenantId||v.summary.returnId!==id||v.summary.orderId!==order.orderId||v.summary.state!=='REQUESTED'||v.summary.reasonCode!==reason||v.summary.policyVersion!=='UAT_1'||!Array.isArray(v.lines)||v.lines.length!==1)return false;
+      const line=v.lines[0];return isObject(line)&&line.orderLineId===lineId&&line.quantity===quantity;
     },
     async issueBuyerProof(ref:string,key:string):Promise<BuyerProof>{
       if(!/^[A-Za-z0-9_-]{32}$/.test(ref))throw new IamFailure('invalid');validateKey(key);

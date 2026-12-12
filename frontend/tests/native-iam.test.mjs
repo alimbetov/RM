@@ -338,3 +338,18 @@ test('buyer proof must be exact opaque credential',async()=>{
  assert.equal(calls[1].path,'/rm/api/v1/buyer/orders/by-qr/'+ref+'/pickup-proof');
  await assert.rejects(client.issueBuyerProof(ref,'another-key'),{kind:'unknown-outcome'});
 });
+
+test('buyer detail binds order ownership and immutable line snapshots',async()=>{
+ const ref='A'.repeat(32),order={tenantId:id,orderId:org,status:'COMPLETED'};
+ const row={...order,publicRef:ref,rowVersion:5,totalAmount:251,currency:'KZT',lines:[{orderLineId:id,title:'Product',quantity:2,unitPrice:125.5,currency:'KZT'}]};
+ const {client}=fixture([json(row),json({...row,tenantId:org})]);
+ assert.equal((await client.buyerDetail(ref,order)).lines[0].quantity,2);
+ await assert.rejects(client.buyerDetail(ref,order),{kind:'invalid-response'});
+});
+test('buyer return is bounded to completed own line and explicit UAT policy',async()=>{
+ const order={tenantId:id,orderId:org,status:'COMPLETED',publicRef:'A'.repeat(32),rowVersion:5,totalAmount:251,currency:'KZT',lines:[{orderLineId:id,title:'Product',quantity:2,unitPrice:125.5,currency:'KZT'}]};
+ const {client,calls}=fixture([csrf(),json({tenantId:id,requestId:org,orderId:org,orderLineId:id,quantity:1,state:'REQUESTED'})]);
+ await assert.rejects(client.requestBuyerReturn(order,id,3,'DEFECT','stable-key'),{kind:'invalid'});
+ assert.equal(await client.requestBuyerReturn(order,id,1,'DEFECT','stable-key'),org);
+ assert.deepEqual(JSON.parse(calls[1].init.body),{orderLineId:id,quantity:1,reasonCode:'DEFECT',policyVersion:'UAT_1',requestKey:'stable-key'});
+});

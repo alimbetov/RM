@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test.skip(process.env.RM_RUN_NATIVE_IAM!=='true','Explicit HTTPS qualification only');
-test.use({trace:'off',video:'off',screenshot:'off',ignoreHTTPSErrors:false});
+test.use({trace:'off',video:'off',screenshot:'off',ignoreHTTPSErrors:false,actionTimeout:10000,navigationTimeout:15000});
 const phase=page=>page.getByTestId('session-phase');
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const originPath=(page,path)=>new URL('../api/v1/'+path,page.url()).pathname;
@@ -8,12 +8,12 @@ async function call(page,path,method='GET',data){
   return page.evaluate(async ({path,method,data})=>{
     const headers={Accept:'application/json'};
     if(method!=='GET'){
-      const csrf=await fetch(new URL('../api/v1/iam/auth/csrf',location.href),{credentials:'same-origin',cache:'no-store',redirect:'error'});
+      const csrf=await fetch(new URL('../api/v1/iam/auth/csrf',location.href),{credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
       if(csrf.status!==200)throw Error('CSRF fixture unavailable');
       const token=await csrf.json();headers['X-RM-CSRF']=token.token;
     }
     if(data!==undefined)headers['Content-Type']='application/json';
-    const r=await fetch(path,{method,headers,credentials:'same-origin',cache:'no-store',redirect:'error',body:data===undefined?undefined:JSON.stringify(data)});
+    const r=await fetch(path,{method,headers,credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),body:data===undefined?undefined:JSON.stringify(data)});
     const body=r.headers.get('content-type')?.includes('json')?await r.json():null;
     return {status:r.status,body};
   },{path:originPath(page,path),method,data});
@@ -210,6 +210,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(qr,'Перевыпустить QR reference').click();
     await expect(qr).toContainText('ACTIVE · поколение 2');
     expect(await link.getAttribute('href')).not.toBe(first);
+    console.log('RM_COMMERCE_STAGE PUBLIC_HTML');
     // Anonymous context: no owner cookies, same trusted CA, old generation must fail.
     const activeHtml=await qr.getByRole('link',{name:'Открыть публичную HTML-карточку'}).getAttribute('href');
     const anonymous=await browser.newContext({ignoreHTTPSErrors:false});
@@ -224,7 +225,8 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
       // A fragment change clears the previous view; reload mounts the requested reference.
       await visitor.reload();
       await expect(visitor.getByRole('alert')).toContainText('Предложение недоступно.');
-    }finally{await anonymous.close();}
+    }finally{await Promise.allSettled([anonymous.close()]);}
+    console.log('RM_COMMERCE_STAGE CRM_CONTACT');
     // The native tenant creation already invokes owner readiness (DEK/currency).
     // Contact write through React, synthetic CI data only.
     await button(owner,'CRM — Клиенты').click();
@@ -235,6 +237,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await newContact.getByLabel('Email',{exact:true}).fill('browser-buyer@example.test');
     await button(newContact,'Добавить контакт').click();
     await expect(contacts).toContainText('Browser Contact');
+    console.log('RM_COMMERCE_STAGE WAREHOUSE_RECEIPT');
     // Owner's own warehouse scope is explicitly assigned through existing IAM API as setup.
     const ownerId=(await call(owner,'iam/me/profile')).body.userId;
     expect(typeof ownerId==='string').toBe(true);
@@ -249,6 +252,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(receipt,'Оформить приход').click();
     await expect(stock.getByRole('region',{name:'Карточка прихода'})).toContainText('0 + 10 → 10');
     await expect(stock.getByRole('region',{name:'Позиция склада'})).toContainText('На руках 10 · Резерв 0 · Доступно 10');
+    console.log('RM_COMMERCE_STAGE MANUAL_ORDER');
     await button(owner,'Sales — Заказы').click();
     const sales=owner.getByRole('region',{name:'Заказы',exact:true});
     const manual=sales.getByRole('region',{name:'Ручной заказ'});
@@ -281,6 +285,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(released.status).toBe(200);
     expect(released.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===0&&r.available===10)).toBe(true);
     expect((await call(owner,'tenants/'+tenant+'/sales/orders/'+orderId)).body.order.status).toBe('CANCELLED');
+    console.log('RM_COMMERCE_STAGE BUYER_CHECKOUT');
     // Separate verified buyer checkout, through the real native HTTP contract.
     // This is buyer transport evidence, not a claim of buyer React UI acceptance.
     const activeRef=new URL(activeHtml,owner.url()).hash.split('/').at(-1);
@@ -300,6 +305,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await button(sales,'Загрузить склады заказа').click();
     await button(sales,'Очередь комплектации Browser Warehouse').click();
     await button(sales,'Открыть комплектацию '+secondOrder).click();
+    console.log('RM_COMMERCE_STAGE PICKING');
     const picking=sales.getByRole('region',{name:'Физическая комплектация'});
     await expect(picking).toContainText('CONFIRMED');
     await button(picking,'Назначить себя комплектовщиком').click();
@@ -317,6 +323,7 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect(readyStock.status).toBe(200);
     expect(readyStock.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===10&&r.reserved===2&&r.available===8)).toBe(true);
     // Physical readiness does not consume stock or complete the order.
+    console.log('RM_COMMERCE_STAGE HANDOVER');
     const ownRef=await call(employee,'buyer/tenants/'+tenant+'/orders/'+secondOrder+'/qr');
     expect(ownRef.status).toBe(200);
     const buyerRef=ownRef.body.publicRef;
@@ -347,8 +354,8 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     const completedStock=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(completedStock.status).toBe(200);
     expect(completedStock.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
-    const replay=await call(owner,'tenants/'+tenant+'/sales/warehouses/'+warehouse.body.id+'/handover/preview','POST',{rawProof:proof});
-    expect([400,403,409].includes(replay.status)).toBe(true);
+    const handoverReplay=await call(owner,'tenants/'+tenant+'/sales/warehouses/'+warehouse.body.id+'/handover/preview','POST',{rawProof:proof});
+    expect([400,403,409].includes(handoverReplay.status)).toBe(true);
     const afterReplay=await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20');
     expect(afterReplay.status).toBe(200);
     expect(afterReplay.body.items.some(r=>r.locationId===warehouse.body.id&&r.onHand===8&&r.reserved===0&&r.available===8)).toBe(true);
@@ -398,8 +405,8 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
       await button(stale,'Проверить сессию').click();
       await expect(phase(stale)).toHaveText('anonymous');
       await expect(stale.getByTestId('tenant-choice')).toHaveCount(0);
-    }finally{await replay.close();}
+    }finally{await Promise.allSettled([replay.close()]);}
     expect(errors).toEqual([]);
     expect(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  }finally{await employeeContext.close();await ownerContext.close();}
+  }finally{await Promise.allSettled([employeeContext.close(),ownerContext.close()]);}
 });

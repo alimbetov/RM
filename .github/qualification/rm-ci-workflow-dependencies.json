@@ -237,7 +237,7 @@
     },
     {
       "path": ".github/workflows/rm-frontend-native-iam.yml",
-      "reviewedBlob": "bbcc93d7b0bbcd367857532df7c206c54e73f8d0",
+      "reviewedBlob": "6b5b39c33503a119ccd66773cf931c7d0b506e5f",
       "domainHint": "FRONTEND_IAM",
       "mandatoryRelease": false,
       "directReview": [
@@ -253,11 +253,12 @@
         "CHROMIUM_COOKIE_REPLAY_RECOVERY",
         "PARALLEL_CRM_TASKS",
         "PUBLIC_QR_ANONYMOUS_HTTPS",
-        "MANUAL_ORDER_RECEIPT_RESERVATION_RELEASE"
+        "MANUAL_ORDER_RECEIPT_RESERVATION_RELEASE",
+        "E2E_SYNTAX_PREFLIGHT_AND_STAGE_DIAGNOSTICS"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "39d8fbbeca9c109a7b6df9ff966b567d7de544ed"
+      "previousReviewedBlob": "bbcc93d7b0bbcd367857532df7c206c54e73f8d0"
     },
     {
       "path": ".github/workflows/rm-fx-r0-mock-qualification.yml",
