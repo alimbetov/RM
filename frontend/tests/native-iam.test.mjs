@@ -430,3 +430,21 @@ test('only typed problem+json price conflict carries reconfirmation code; no aut
   assert.equal(calls.length,2);
  }
 });
+
+test('buyer price quote validates identity, lifecycle, monotonic version and consent amount',async()=>{
+ const {buyerQuoteDecision,buyerQuoteTotal}=await import('../src/buyerPrice.ts');
+ const card={publicRef:'r'.repeat(32),storeSlug:'shop',sku:'SKU',title:'Offer',unitPrice:125.5,currency:'KZT',itemKind:'PRODUCT',checkoutAllowed:true,offerRowVersion:1};
+ assert.equal(buyerQuoteDecision(card,{...card}),'same');
+ assert.equal(buyerQuoteDecision(card,{...card,unitPrice:130,offerRowVersion:2}),'changed');
+ assert.equal(buyerQuoteDecision(card,{...card,offerRowVersion:2}),'changed');
+ for(const other of [null,{...card,offerRowVersion:0},{...card,sku:'OTHER'},{...card,publicRef:'x'.repeat(32)},{...card,checkoutAllowed:false},{...card,itemKind:'SERVICE'}])assert.equal(buyerQuoteDecision(card,other),'unavailable');
+ assert.equal(buyerQuoteTotal(125.5,2),'251');assert.equal(buyerQuoteTotal(0.1234,3),'0.3702');
+});
+test('buyer price recovery admits only typed definitive server conflict',async()=>{
+ const {buyerPriceConflict}=await import('../src/buyerPrice.ts');
+ for(const [status,body,expected] of [[409,{code:'PRICE_RECONFIRM_REQUIRED'},true],[409,{code:'OTHER_CONFLICT'},false],[500,{code:'PRICE_RECONFIRM_REQUIRED'},false]]){
+   const {client,calls}=fixture([csrf(),new Response(JSON.stringify(body),{status,headers:{'content-type':'application/problem+json'}})]);
+   await assert.rejects(client.checkoutBuyer('r'.repeat(32),2,1,125.5,'stable-key'),err=>buyerPriceConflict(err)===expected);
+   assert.equal(calls.length,2);
+ }
+});

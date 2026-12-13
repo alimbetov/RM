@@ -763,6 +763,52 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     expect((await call(owner,orderPath+'?page=0&size=20')).body.totalElements).toBe(beforeQuote.body.totalElements+1);
     expect((await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20')).body).toEqual(multiReleased.body);
     console.log('RM_COMMERCE_ACCEPTED REACT_PRICE_RECONFIRMATION_DOUBLE_CHANGE');
+    // Actual buyer preflight and a real server conflict injected by repricing
+    // immediately before the second consent POST reaches the backend.
+    await buyerPage.bringToFront();
+    await button(buyerArea,'Проверить сессию покупателя').click();
+    await expect(offerForm).toBeVisible();
+    const buyerBefore=await call(employee,'buyer/orders?page=0&size=20');expect(buyerBefore.status).toBe(200);
+    const sellerBeforeBuyer=await call(owner,orderPath+'?page=0&size=20');expect(sellerBeforeBuyer.status).toBe(200);
+    const firstOfferPath='tenants/'+tenant+'/storefront/offers/'+lineOne.offerId;
+    const firstOffer=await call(owner,firstOfferPath);expect(firstOffer.status).toBe(200);
+    const changedBuyer=await call(owner,firstOfferPath+'/price','PUT',{title:firstOffer.body.title,amount:130,currency:'KZT',expectedVersion:firstOffer.body.rowVersion});expect(changedBuyer.status).toBe(200);
+    await offerForm.getByLabel('Количество',{exact:true}).fill('2');
+    await offerForm.getByRole('checkbox').check();
+    await button(offerForm,'Оформить QR заказ').click();
+    const buyerQuote=buyerArea.getByRole('region',{name:'Согласование цены покупателем'});
+    await expect(buyerQuote).toContainText('Итого ранее: 251 KZT');
+    await expect(buyerQuote).toContainText('Итого сейчас: 260 KZT');
+    expect((await call(employee,'buyer/orders?page=0&size=20')).body).toEqual(buyerBefore.body);
+    let raceCount=0;
+    const routePattern='**/api/v1/buyer/checkout/qr';
+    const race=async route=>{
+      if(route.request().method()==='POST'&&raceCount++===0){
+        const changed=await call(owner,firstOfferPath+'/price','PUT',{title:firstOffer.body.title,amount:135,currency:'KZT',expectedVersion:changedBuyer.body.rowVersion});
+        if(changed.status!==200){await route.abort();throw Error('Real buyer race reprice failed');}
+      }
+      await route.continue();
+    };
+    await buyerPage.route(routePattern,race);
+    try{
+      const conflictResponse=buyerPage.waitForResponse(r=>r.url().endsWith('/buyer/checkout/qr')&&r.request().method()==='POST');
+      await buyerQuote.getByRole('checkbox').check();
+      await button(buyerQuote,'Подтвердить новую цену и оформить QR заказ').click();
+      const conflict=await conflictResponse;expect(conflict.status()).toBe(409);expect((await conflict.json()).code).toBe('PRICE_RECONFIRM_REQUIRED');
+      await expect(buyerQuote).toContainText('Итого ранее: 260 KZT');
+      await expect(buyerQuote).toContainText('Итого сейчас: 270 KZT');
+      await expect(buyerQuote.getByRole('checkbox')).not.toBeChecked();
+      expect(raceCount).toBe(1);
+      expect((await call(employee,'buyer/orders?page=0&size=20')).body).toEqual(buyerBefore.body);
+    }finally{await buyerPage.unroute(routePattern,race);}
+    await buyerQuote.getByRole('checkbox').check();
+    await button(buyerQuote,'Подтвердить новую цену и оформить QR заказ').click();
+    await expect(ownOrder).toContainText('PLACED');
+    await expect(ownOrder).toContainText('2 × 135 KZT');
+    await expect(ownOrder).toContainText('270 KZT');
+    expect((await call(owner,orderPath+'?page=0&size=20')).body.totalElements).toBe(sellerBeforeBuyer.body.totalElements+1);
+    expect((await call(owner,'tenants/'+tenant+'/inventory/positions?page=0&size=20')).body).toEqual(multiReleased.body);
+    console.log('RM_COMMERCE_ACCEPTED BUYER_QR_PRICE_RECONFIRMATION_ACTUAL_409');
     await Promise.allSettled([buyerPage.close(),publicBuyer.close()]);
     await owner.bringToFront();
     await button(owner,'Загрузить полномочия').click();

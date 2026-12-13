@@ -3,6 +3,7 @@ import {createNativeIamCandidate,publicOfferPath,IamFailure} from './api/nativeI
 import type {BuyerDetail,BuyerOrder,BuyerProof,ReturnSummary,IamPage} from './api/nativeIam';
 import {cardValue} from './PublicOffer';
 import type {Card} from './PublicOffer';
+import {buyerQuoteDecision,buyerPriceConflict,buyerQuoteTotal} from './buyerPrice';
 
 export function buyerRoute(location:URL,flag:unknown,dev:boolean):{reference:string|null}|null{
  if(flag!=='true'||dev||location.protocol!=='https:'||!['localhost','127.0.0.1','[::1]'].includes(location.hostname)||location.username||location.password||!(location.pathname.endsWith('/app/')||location.pathname.endsWith('/app/index.html')))return null;
@@ -14,8 +15,9 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
  const [api]=useState(()=>createNativeIamCandidate(new URL(window.location.href)));
  const [actor,setActor]=useState<string|null>(null),[anonymous,setAnonymous]=useState(false),[profileMissing,setProfileMissing]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('Проверьте сессию.'),[hold,setHold]=useState(false);
  const [orders,setOrders]=useState<IamPage<BuyerOrder>|null>(null),[detail,setDetail]=useState<BuyerDetail|null>(null),[proof,setProof]=useState<BuyerProof|null>(null),[card,setCard]=useState<Card|null>(null),[returns,setReturns]=useState<ReturnSummary[]|null>(null),[returnPage,setReturnPage]=useState(0),[returnProof,setReturnProof]=useState<BuyerProof|null>(null);
+ const [quote,setQuote]=useState<{previous:Card;current:Card;quantity:number}|null>(null),[quantityDraft,setQuantityDraft]=useState(1);
  const epoch=useRef(0),pending=useRef(false),fence=useRef(false),closed=useRef(false);
- function clearPrivate(){setOrders(null);setDetail(null);setProof(null);setReturnProof(null);setReturns(null);}
+ function clearPrivate(){setOrders(null);setDetail(null);setProof(null);setReturnProof(null);setReturns(null);setQuote(null);setQuantityDraft(1);}
  function invalidate(){epoch.current++;setActor(null);setAnonymous(false);setProfileMissing(false);clearPrivate();}
  useEffect(()=>{
    closed.current=false;
@@ -62,13 +64,45 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
      if(valid()){setDetail(d);setMessage('Заказ подтверждён сервером.');}
    });
  }
- async function checkout(quantity:number,accepted:boolean){
-   const shown=card;if(!shown||!shown.checkoutAllowed||shown.itemKind!=='PRODUCT'||!accepted||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000)return;
+ async function checkout(quantity:number,accepted:boolean,reconfirm=false){
+   const shown=quote?.current??card;
+   if(!shown||!shown.checkoutAllowed||shown.itemKind!=='PRODUCT'||!accepted||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000||reconfirm!==!!quote||quote&&quantity!==quote.quantity)return;
    await run(async valid=>{
-     const saved=await owned(()=>api.checkoutBuyer(shown.publicRef,quantity,shown.offerRowVersion,shown.unitPrice,crypto.randomUUID()),valid);
+     async function readCurrent():Promise<Card|null>{
+       return owned(async()=>{
+         const r=await fetch(publicOfferPath(new URL(window.location.href),shown!.publicRef),{credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin',headers:{Accept:'application/json'}});
+         if(r.status===404||r.status===410)return null;
+         if(!r.ok)throw new Error('offer read failed');
+         return cardValue(await r.json(),shown!.publicRef);
+       },valid);
+     }
+     function present(current:Card|null,requireChange=false):boolean{
+       if(!valid())return false;
+       const decision=buyerQuoteDecision(shown!,current);
+       if(decision==='unavailable'||requireChange&&decision==='same'){
+         setCard(null);setQuote(null);setMessage('Предложение недоступно. Оформление заблокировано; откройте актуальную карточку.');return false;
+       }
+       if(decision==='changed'&&current){
+         setCard(current);setQuote({previous:shown!,current,quantity});setQuantityDraft(quantity);
+         setMessage('Цена или версия предложения изменилась. Заказ не создан.');return false;
+       }
+       return true;
+     }
+     // Reads cannot create an order. A failed preflight must not leave a usable old quote.
+     let fresh:Card|null;
+     try{fresh=await readCurrent();}catch{if(valid()){invalidate();setCard(null);setMessage('Не удалось подтвердить актуальность предложения.');}return;}
+     if(!present(fresh))return;
+     let saved:BuyerOrder;
+     try{saved=await owned(()=>api.checkoutBuyer(shown.publicRef,quantity,shown.offerRowVersion,shown.unitPrice,crypto.randomUUID()),valid);}
+     catch(error){
+       if(!buyerPriceConflict(error))throw error;
+       // Definitive server rejection only: read a new quote, never replay the POST.
+       try{present(await readCurrent(),true);}catch{if(valid()){invalidate();setCard(null);setMessage('Заказ отклонён. Актуальная цена не подтверждена.');}}
+       return;
+     }
      const d=await owned(async()=>{const ref=await api.buyerReference(saved.tenantId,saved.orderId);return api.buyerDetail(ref.publicRef,saved);},valid);
      if(d.status!=='PLACED'||d.lines.length!==1||d.lines[0]?.quantity!==quantity||d.lines[0]?.unitPrice!==shown.unitPrice||d.lines[0]?.currency!==shown.currency)throw new Error('unconfirmed checkout');
-     if(valid()){setDetail(d);setOrders(null);setMessage('Заказ создан и подтверждён чтением.');}
+     if(valid()){setQuote(null);setQuantityDraft(1);setDetail(d);setOrders(null);setMessage('Заказ создан и подтверждён чтением.');}
    },true);
  }
  async function issue(){
@@ -100,7 +134,7 @@ export function BuyerWorkspace({reference}:{reference:string|null}){
  {anonymous&&<form aria-label="Вход покупателя" onSubmit={e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f),email=String(d.get('email')??''),password=String(d.get('password')??'');f.reset();void run(async valid=>{try{await readActor();throw new Error('session already active');}catch(err){if(!(err instanceof IamFailure&&err.kind==='unauthenticated'))throw err;}await api.login(email,password);await establish(valid);});}}><label>Email<input type="email" name="email" required autoComplete="username" maxLength={320}/></label><label>Пароль<input type="password" name="password" required autoComplete="current-password" maxLength={256}/></label><button disabled={busy} type="submit">Войти покупателем</button></form>}
  {profileMissing&&<form aria-label="Создание профиля покупателя" onSubmit={e=>{e.preventDefault();const name=String(new FormData(e.currentTarget).get('name')??'');void run(async valid=>{try{await readActor();throw new Error('profile exists');}catch(err){if(!(err instanceof IamFailure&&err.kind==='not-found'))throw err;}const a=await api.initializeBuyerProfile(name);if(await readActor()!==a)throw new Error('profile readback');if(valid()){setActor(a);setProfileMissing(false);setMessage('Профиль подтверждён сервером.');}},true);}}><label>Имя покупателя<input name="name" maxLength={200} required/></label><button disabled={busy||hold} type="submit">Создать профиль покупателя</button></form>}
  {actor&&<><button disabled={busy} onClick={()=>void run(async valid=>{setActor(null);setAnonymous(false);clearPrivate();await api.logout();if(valid()){setMessage('Выход выполнен. Проверьте сессию.');setAnonymous(true);}})}>Выйти покупателем</button>
- {card&&<section aria-label="Предложение для заказа" className="rm-panel"><h2>{card.title}</h2><p>{card.unitPrice} {card.currency} · версия {card.offerRowVersion}</p>{card.checkoutAllowed&&card.itemKind==='PRODUCT'&&<form aria-label="QR Checkout" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void checkout(Number(d.get('qty')),d.get('ack')==='on');}}><label>Количество<input name="qty" type="number" min={1} max={1000} step={1} defaultValue={1} required/></label><label><input name="ack" type="checkbox" required/>Подтверждаю показанную цену и версию предложения</label><button disabled={busy||hold} type="submit">Оформить QR заказ</button></form>}</section>}
+ {card&&<section aria-label="Предложение для заказа" className="rm-panel"><h2>{card.title}</h2><p>{card.unitPrice} {card.currency} · версия {card.offerRowVersion}</p>{card.checkoutAllowed&&card.itemKind==='PRODUCT'&&(quote?<section aria-label="Согласование цены покупателем" key={quote.current.offerRowVersion+':'+quote.current.unitPrice+':'+quote.current.title}><h3>Обновлённые условия заказа</h3><p>{quote.previous.title===quote.current.title?quote.current.title:quote.previous.title+' → '+quote.current.title}</p><p>Количество: {quote.quantity}</p><p>Было: {quote.previous.unitPrice} KZT · v{quote.previous.offerRowVersion}</p><p>Стало: {quote.current.unitPrice} KZT · v{quote.current.offerRowVersion}</p><p>Итого ранее: {buyerQuoteTotal(quote.previous.unitPrice,quote.quantity)} KZT</p><p>Итого сейчас: {buyerQuoteTotal(quote.current.unitPrice,quote.quantity)} KZT</p><form aria-label="Подтверждение цены покупателем" onSubmit={e=>{e.preventDefault();void checkout(quote.quantity,new FormData(e.currentTarget).get('ack')==='on',true);}}><label><input name="ack" type="checkbox" required/>Согласен с новой ценой и версией предложения</label><button disabled={busy||hold} type="submit">Подтвердить новую цену и оформить QR заказ</button></form><button disabled={busy} onClick={()=>{setQuote(null);setQuantityDraft(1);setMessage('Новые условия не приняты. Заказ не создан.');}}>Отказаться от новых условий</button></section>:<form key={card.offerRowVersion+':'+card.unitPrice+':'+card.title} aria-label="QR Checkout" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void checkout(Number(d.get('qty')),d.get('ack')==='on');}}><label>Количество<input name="qty" type="number" min={1} max={1000} step={1} defaultValue={quantityDraft} required/></label><label><input name="ack" type="checkbox" required/>Подтверждаю показанную цену и версию предложения</label><button disabled={busy||hold} type="submit">Оформить QR заказ</button></form>)}</section>}
  <button disabled={busy} onClick={()=>void list()}>Загрузить мои заказы</button>
  {orders&&<section aria-label="История заказов">{orders.items.map(o=><div key={o.orderId}><p>{o.orderId} · {o.status}</p><button disabled={busy} onClick={()=>void open(o)}>Открыть мой заказ {o.orderId}</button></div>)}<button disabled={busy||orders.page===0} onClick={()=>void list(orders.page-1)}>Предыдущие заказы</button><button disabled={busy||orders.page+1>=orders.totalPages} onClick={()=>void list(orders.page+1)}>Следующие заказы</button></section>}
  {detail&&<section aria-label="Мой заказ" className="rm-panel"><h2>{detail.orderId}</h2><p>{detail.status} · {detail.totalAmount} {detail.currency}</p>{detail.lines.map(l=><p key={l.orderLineId}>{l.title} · {l.quantity} × {l.unitPrice} {l.currency}</p>)}
