@@ -472,6 +472,12 @@ test('QR reprint is read-only and rejects revoked or mismatched references',asyn
 test('printable QR encodes canonical qualification URL with independent standard matrix and quiet zone',async()=>{
  const {printableOfferQr,qualificationOfferUrl}=await import('../src/printableQr.ts');
  const {createHash}=await import('node:crypto');
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../src/vendor/qrcode-generator.mjs',import.meta.url));
+ const license=await readFile(new URL('../src/vendor/LICENSE-qrcode-generator.txt',import.meta.url));
+ const gitBlob=bytes=>createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+ assert.equal(gitBlob(source),'444522524987df3a4e37c2a5150dc5c8a052bd44');
+ assert.equal(gitBlob(license),'150770c0fc2994865ccdbef6662735cc083e780d');
  const ref='A'.repeat(32),location=new URL('https://localhost:8443/rm/app/#iam-qualification');
  const q=printableOfferQr(location,ref);
  assert.equal(q.url,'https://localhost:8443/rm/app/#public-offer/'+ref);

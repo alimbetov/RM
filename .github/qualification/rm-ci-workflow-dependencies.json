@@ -552,7 +552,8 @@
     },
     {
       "path": ".github/workflows/rm-task-r32a-populated-upgrade.yml",
-      "reviewedBlob": "40ee45225b93bccabf4d12997498ed9cd4a11fdc",
+      "reviewedBlob": "5e5984676bee457324266f9134fc75fd97b70f20",
+      "preR115HistoricalCacheReviewedBlob": "40ee45225b93bccabf4d12997498ed9cd4a11fdc",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R3.2A Populated PostgreSQL Upgrade Qualification",

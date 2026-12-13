@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 test.skip(process.env.RM_RUN_NATIVE_IAM!=='true','Explicit HTTPS qualification only');
 test.use({trace:'off',video:'off',screenshot:'off',ignoreHTTPSErrors:false,actionTimeout:10000,navigationTimeout:15000});
 const phase=page=>page.getByTestId('session-phase');
@@ -235,7 +236,9 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     await expect(print.getByRole('img',{name:'QR-код публичной тестовой карточки'})).toBeVisible();
     await expect(print).toContainText(new URL(activeHtml,owner.url()).href);
     const download=print.getByRole('link',{name:'Скачать печатный SVG'});
-    const svg=await download.evaluate(async a=>await (await fetch(a.href)).text());
+    const [printed]=await Promise.all([owner.waitForEvent('download'),download.click()]);
+    expect(printed.suggestedFilename()).toBe('rm-qualification-offer-qr.svg');
+    const svg=await readFile(await printed.path(),'utf8');
     expect(svg).toContain('QUALIFICATION ONLY');expect(svg).toContain('shape-rendering="crispEdges"');expect(svg).not.toContain('<script');
     expect(await link.getAttribute('href')).toBe(liveQrBefore);
     console.log('RM_COMMERCE_ACCEPTED STOREFRONT_PRINTABLE_QR_REPRINT');
