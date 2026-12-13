@@ -58,6 +58,8 @@ export type CatalogEvent={id:string;action:string;revision:number;occurredAt:str
 export type CatalogChange={kind:'model';modelCode:string|null}|{kind:'source-name';name:string}|{kind:'publish'}|{kind:'archive'};
 export type Storefront={tenantId:string;id:string;slug:string;state:'DRAFT'|'PUBLISHED'|'PAUSED';rowVersion:number};
 export type StoreOffer={tenantId:string;id:string;catalogItemId:string;title:string;unitPrice:number;currency:string;state:'DRAFT'|'PUBLISHED'|'PAUSED'|'HIDDEN';rowVersion:number};
+export type TaxBasis='TAX_INCLUDED'|'TAX_EXCLUDED'|'NONE';
+export type CommercialContext={id:string;offerId:string;revision:number;unitCode:string;taxBasis:TaxBasis;approvedBy:string;approvedAt:string};
 export type OfferQr={offerId:string;publicRef:string;generation:number;state:'ACTIVE'|'REVOKED';rowVersion:number;issuedAt:string};
 export type ContractChange={kind:'status';status:ContractRow['status']}|{kind:'dates';startsOn:string;endsOn:string|null}|{kind:'renew';extendedEnd:string};
 export const contractTransitions=Object.freeze({DRAFT:['ACTIVE','CANCELLED'],ACTIVE:['CLOSED','CANCELLED'],CLOSED:[],CANCELLED:[]} as const);
@@ -94,8 +96,8 @@ export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'c
 export class IamFailure extends Error {
   readonly kind:IamFailureKind;
   readonly status:number|null;
-  readonly code:'PRICE_RECONFIRM_REQUIRED'|null;
-  constructor(kind:IamFailureKind,status:number|null=null,code:'PRICE_RECONFIRM_REQUIRED'|null=null) {super(kind);this.name='IamFailure';this.kind=kind;this.status=status;this.code=code;}
+  readonly code:'PRICE_RECONFIRM_REQUIRED'|'COMMERCIAL_CONTEXT_NOT_CONFIGURED'|null;
+  constructor(kind:IamFailureKind,status:number|null=null,code:'PRICE_RECONFIRM_REQUIRED'|'COMMERCIAL_CONTEXT_NOT_CONFIGURED'|null=null) {super(kind);this.name='IamFailure';this.kind=kind;this.status=status;this.code=code;}
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isObject(x:unknown):x is Record<string,unknown>{return typeof x==='object'&&x!==null&&!Array.isArray(x)}
@@ -195,6 +197,13 @@ function offerRow(x:unknown,t:string,item:string):StoreOffer|null{
  if(!isObject(x)||x.tenantId!==t||x.catalogItemId!==item||!isUuid(x.id)||typeof x.title!=='string'||typeof x.unitPrice!=='number'||!Number.isFinite(x.unitPrice)||x.unitPrice<=0||typeof x.currency!=='string'||! /^[A-Z]{3}$/.test(x.currency)||(x.state!=='DRAFT'&&x.state!=='PUBLISHED'&&x.state!=='PAUSED'&&x.state!=='HIDDEN')||!integer(x.rowVersion))return null;
  return {tenantId:t,id:x.id,catalogItemId:item,title:x.title,unitPrice:x.unitPrice,currency:x.currency,state:x.state,rowVersion:x.rowVersion};
 }
+function commercialContextRow(x:unknown,offerId:string):CommercialContext|null{
+ if(!isObject(x)||x.offerId!==offerId||!isUuid(x.id)||!integer(x.revision,1)||typeof x.unitCode!=='string'||!/^[A-Z0-9_]{1,64}$/.test(x.unitCode)||(x.taxBasis!=='TAX_INCLUDED'&&x.taxBasis!=='TAX_EXCLUDED'&&x.taxBasis!=='NONE')||!isUuid(x.approvedBy)||!dateTime(x.approvedAt))return null;
+ return {id:x.id,offerId,revision:x.revision,unitCode:x.unitCode,taxBasis:x.taxBasis,approvedBy:x.approvedBy,approvedAt:x.approvedAt};
+}
+export function buyerPriceConflict(error:unknown):boolean{
+ return error instanceof IamFailure&&error.kind==='conflict'&&error.status===409&&error.code==='PRICE_RECONFIRM_REQUIRED';
+}
 function qrRow(x:unknown,offerId:string):OfferQr|null{
  if(!isObject(x)||x.offerId!==offerId||typeof x.publicRef!=='string'||! /^[A-Za-z0-9_-]{32}$/.test(x.publicRef)||!integer(x.generation)||x.generation<1||(x.state!=='ACTIVE'&&x.state!=='REVOKED')||!integer(x.rowVersion)||!dateTime(x.issuedAt))return null;
  return {offerId,publicRef:x.publicRef,generation:x.generation,state:x.state,rowVersion:x.rowVersion,issuedAt:x.issuedAt};
@@ -245,9 +254,9 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     try {r=await transport(((path.startsWith('tenants/')||path.startsWith('reference/kato/')||path.startsWith('buyer/'))?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
     catch {throw new IamFailure(method!=='GET'?'unknown-outcome':'unavailable');}
     if(r.status!==expected){
-      let code:'PRICE_RECONFIRM_REQUIRED'|null=null;
-      if(r.status===409&&(r.headers.get('content-type')??'').split(';')[0]?.trim()==='application/problem+json'){
-        try{const problem:unknown=await r.json();if(isObject(problem)&&problem.code==='PRICE_RECONFIRM_REQUIRED')code='PRICE_RECONFIRM_REQUIRED';}catch{/* untyped conflict remains a conflict */}
+      let code:'PRICE_RECONFIRM_REQUIRED'|'COMMERCIAL_CONTEXT_NOT_CONFIGURED'|null=null;
+      if((r.status===409||r.status===404)&&(r.headers.get('content-type')??'').split(';')[0]?.trim()==='application/problem+json'){
+        try{const problem:unknown=await r.json();if(isObject(problem)){if(r.status===409&&problem.code==='PRICE_RECONFIRM_REQUIRED')code='PRICE_RECONFIRM_REQUIRED';if(r.status===404&&problem.code==='COMMERCIAL_CONTEXT_NOT_CONFIGURED')code='COMMERCIAL_CONTEXT_NOT_CONFIGURED';}}catch{/* untyped response remains a failure */}
       }
       throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status,code);
     }
@@ -603,6 +612,20 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
       return exclusive(async()=>{
         const v=offerRow(await json(await post(domainPath(t,'storefront/offers',old.id)+'/'+action,200,{expectedVersion:old.rowVersion}),true),t,old.catalogItemId);
         if(!v||v.id!==old.id||v.state!==target||v.rowVersion!==old.rowVersion+1)throw new IamFailure('unknown-outcome');return v;
+      });
+    },
+    async offerCommercialContext(t:string,id:string):Promise<CommercialContext|null>{
+      try{
+        const v=commercialContextRow(await json(await request(domainPath(t,'storefront/offers',id)+'/commercial-context','GET',200)),id);
+        if(!v)throw new IamFailure('invalid-response');return v;
+      }catch(e){if(e instanceof IamFailure&&e.status===404&&e.code==='COMMERCIAL_CONTEXT_NOT_CONFIGURED')return null;throw e;}
+    },
+    async confirmCommercialContext(t:string,offer:StoreOffer,old:CommercialContext|null,unitCode:string,taxBasis:TaxBasis):Promise<CommercialContext>{
+      if(offer.tenantId!==t||offer.currency!=='KZT'||old&&old.offerId!==offer.id||!/^[A-Z0-9_]{1,64}$/.test(unitCode)||!['TAX_INCLUDED','TAX_EXCLUDED','NONE'].includes(taxBasis))throw new IamFailure('invalid');
+      const revision=old?.revision??0,same=old?.unitCode===unitCode&&old.taxBasis===taxBasis;
+      return exclusive(async()=>{
+        const v=commercialContextRow(await json(await post(domainPath(t,'storefront/offers',offer.id)+'/commercial-context',200,{expectedOfferVersion:offer.rowVersion,expectedContextRevision:revision,unitCode,taxBasis},undefined,'PUT'),true),offer.id);
+        if(!v||v.revision!==(same?revision:revision+1)||v.unitCode!==unitCode||v.taxBasis!==taxBasis||same&&v.id!==old?.id)throw new IamFailure('unknown-outcome');return v;
       });
     },
     async offerQrStatus(t:string,id:string):Promise<OfferQr|null>{

@@ -441,10 +441,24 @@ test('buyer price quote validates identity, lifecycle, monotonic version and con
  assert.equal(buyerQuoteTotal(125.5,2),'251');assert.equal(buyerQuoteTotal(0.1234,3),'0.3702');
 });
 test('buyer price recovery admits only typed definitive server conflict',async()=>{
- const {buyerPriceConflict}=await import('../src/buyerPrice.ts');
+ const {buyerPriceConflict}=await import('../src/api/nativeIam.ts');
  for(const [status,body,expected] of [[409,{code:'PRICE_RECONFIRM_REQUIRED'},true],[409,{code:'OTHER_CONFLICT'},false],[500,{code:'PRICE_RECONFIRM_REQUIRED'},false]]){
    const {client,calls}=fixture([csrf(),new Response(JSON.stringify(body),{status,headers:{'content-type':'application/problem+json'}})]);
    await assert.rejects(client.checkoutBuyer('r'.repeat(32),2,1,125.5,'stable-key'),err=>buyerPriceConflict(err)===expected);
    assert.equal(calls.length,2);
  }
+});
+
+
+test('commercial context typed absence is distinct from generic 404 and CAS preserves offer version',async()=>{
+ const context={id,offerId:org,revision:1,unitCode:'PCS',taxBasis:'NONE',approvedBy:id,approvedAt:taskFixture.dueAt};
+ const offer={tenantId:id,id:org,catalogItemId:id,title:'Offer',unitPrice:125.5,currency:'KZT',state:'PUBLISHED',rowVersion:3};
+ const {client,calls}=fixture([new Response(JSON.stringify({code:'COMMERCIAL_CONTEXT_NOT_CONFIGURED'}),{status:404,headers:{'content-type':'application/problem+json'}}),json({},404),csrf(),json(context),json(context),csrf(),json(context)]);
+ assert.equal(await client.offerCommercialContext(id,org),null);
+ await assert.rejects(client.offerCommercialContext(id,org),{kind:'not-found'});
+ assert.deepEqual(await client.confirmCommercialContext(id,offer,null,'PCS','NONE'),context);
+ assert.equal(calls[3].init.method,'PUT');assert.deepEqual(JSON.parse(calls[3].init.body),{expectedOfferVersion:3,expectedContextRevision:0,unitCode:'PCS',taxBasis:'NONE'});
+ assert.deepEqual(await client.offerCommercialContext(id,org),context);
+ assert.deepEqual(await client.confirmCommercialContext(id,offer,context,'PCS','NONE'),context);
+ assert.equal(JSON.parse(calls[6].init.body).expectedContextRevision,1);
 });
