@@ -26,6 +26,7 @@ class StorefrontManagementQualificationTest {
     @Autowired kz.rm.catalog.CatalogItemService catalog;
     @Autowired kz.rm.autoorder.AutoOrderService autoOrders;
     @Autowired VerifiedTenantRoleCommands roles;
+    @Autowired TenantAccessStatusService tenantAccess;
     @Autowired OrganizationRepository organizations;
     @Autowired WorkspaceRepository workspaces;
     @Autowired UserAccountRepository users;
@@ -78,7 +79,7 @@ class StorefrontManagementQualificationTest {
 
     @Test void sellerCanCreatePublishPauseAndResumeWithAuditAndStaleCheck() {
         var tenant = fixture();
-        grant(tenant, DomainPermission.STOREFRONT_OFFER_MANAGE,
+        UUID role = grant(tenant, DomainPermission.STOREFRONT_OFFER_MANAGE,
                 DomainPermission.STOREFRONT_OFFER_PUBLISH);
         var staff = verified(tenant.staff());
         String slug = "shop-" + UUID.randomUUID();
@@ -111,6 +112,35 @@ class StorefrontManagementQualificationTest {
                   AND action_code IN ('STOREFRONT_CREATED',
                                      'STOREFRONT_PUBLISHED','STOREFRONT_PAUSED')
                 """, Integer.class, tenant.tenant(), draft.id())).isEqualTo(4);
+        var owner=verified(tenant.owner());
+        var snapshot=jdbc.queryForList("SELECT * FROM crm.store_front WHERE tenant_id=? AND id=?",
+                tenant.tenant(),draft.id());
+        assertThat(snapshot).hasSize(1);
+        // Exercise production lifecycle commands, not direct status SQL mutation.
+        tenantAccess.suspendTenant(owner,tenant.tenant());
+        assertThat(jdbc.queryForObject("SELECT status FROM public.iam_workspace WHERE id=?",
+                String.class,tenant.tenant())).isEqualTo("SUSPENDED");
+        assertThatThrownBy(()->storefronts.pause(staff,tenant.tenant(),draft.id(),resumed.rowVersion()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(()->storefronts.publish(staff,tenant.tenant(),draft.id(),resumed.rowVersion()))
+                .isInstanceOf(SecurityException.class);
+        tenantAccess.restoreTenant(owner,tenant.tenant());
+        tenantAccess.suspendMember(owner,tenant.tenant(),tenant.staff());
+        assertThatThrownBy(()->storefronts.pause(staff,tenant.tenant(),draft.id(),resumed.rowVersion()))
+                .isInstanceOf(SecurityException.class);
+        tenantAccess.restoreMember(owner,tenant.tenant(),tenant.staff());
+        roles.revoke(owner,tenant.tenant(),role,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+        assertThatThrownBy(()->storefronts.pause(staff,tenant.tenant(),draft.id(),resumed.rowVersion()))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.store_front WHERE tenant_id=? AND id=?",
+                tenant.tenant(),draft.id())).usingRecursiveComparison().isEqualTo(snapshot);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.audit_event WHERE tenant_id=? AND entity_id=?
+                """,Integer.class,tenant.tenant(),draft.id())).isEqualTo(4);
+        roles.grant(owner,tenant.tenant(),role,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+        var recovered=storefronts.pause(staff,tenant.tenant(),draft.id(),resumed.rowVersion());
+        assertThat(recovered.state()).isEqualTo(StorefrontSettings.State.PAUSED);
+        assertThat(recovered.rowVersion()).isEqualTo(resumed.rowVersion()+1);
     }
 
     @Test void grantsAreRequiredAndForeignStorefrontIsNotAddressable() {
@@ -338,6 +368,13 @@ class StorefrontManagementQualificationTest {
                 "SELECT * FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
                 t.tenant(),oldOrder);
         assertThat(oldLineSnapshot).hasSize(1);
+        var oldHeaderSnapshot=jdbc.queryForList(
+                "SELECT * FROM crm.sales_order WHERE tenant_id=? AND id=?",t.tenant(),oldOrder);
+        var oldEvents=jdbc.queryForList("""
+                SELECT * FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? ORDER BY id
+                """,t.tenant(),oldOrder);
+        assertThat(oldHeaderSnapshot).hasSize(1);
+        assertThat(oldEvents).hasSize(1);
 
         var catalogRepriced=catalog.addPriceRevision(seller,t.tenant(),product.id(),
                 new java.math.BigDecimal("150.0000"),"KZT",
@@ -397,7 +434,12 @@ class StorefrontManagementQualificationTest {
         assertThat(sellerRepriced.rowVersion()).isEqualTo(offer.rowVersion()+1);
         assertThat(jdbc.queryForList(
                 "SELECT * FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
-                t.tenant(),oldOrder)).isEqualTo(oldLineSnapshot);
+                t.tenant(),oldOrder)).usingRecursiveComparison().isEqualTo(oldLineSnapshot);
+        assertThat(jdbc.queryForList("SELECT * FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                t.tenant(),oldOrder)).usingRecursiveComparison().isEqualTo(oldHeaderSnapshot);
+        assertThat(jdbc.queryForList("""
+                SELECT * FROM crm.sales_order_status_event WHERE tenant_id=? AND order_id=? ORDER BY id
+                """,t.tenant(),oldOrder)).usingRecursiveComparison().isEqualTo(oldEvents);
     }
 
     @Test void sellerEditR1EmployeePriceAndPublisherRolesCannotRewriteCommittedOrders() {
@@ -921,50 +963,67 @@ class StorefrontManagementQualificationTest {
     }
 
     @Test void curR1cPostgresCheckoutVsApprovedPriceHasSingleSnapshot() throws Exception {
-        try(var db=dataSource.getConnection()) {
-            org.junit.jupiter.api.Assumptions.assumeTrue(db.getMetaData()
-                    .getDatabaseProductName().contains("PostgreSQL"));
-        }
-        Fixture t=fixture();
-        grant(t,DomainPermission.STOREFRONT_OFFER_MANAGE,
-                DomainPermission.STOREFRONT_OFFER_PUBLISH);
-        VerifiedActor seller=verified(t.staff());
-        String slug="cur-race-"+UUID.randomUUID();
-        var storeDraft=storefronts.createDraft(seller,t.tenant(),slug);
-        storefronts.publish(seller,t.tenant(),storeDraft.id(),storeDraft.rowVersion());
-        UUID item=UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-            VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-            """,t.tenant(),item,"CUR-RACE-"+UUID.randomUUID());
-        var draft=offers.createDraft(seller,t.tenant(),item,"Race widget",
-                new java.math.BigDecimal("100.0000"),"KZT");
-        var pub=offers.publish(seller,t.tenant(),draft.id(),draft.rowVersion());
-        var start=new java.util.concurrent.CountDownLatch(1);
-        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var checkout=pool.submit(()->{
-                start.await();
-                return autoOrders.checkout(slug,
-                        "cur-race-"+UUID.randomUUID()+"@example.kz",
-                        "cur-race-"+UUID.randomUUID().toString().substring(0,15),
-                        java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(draft.id(),1)));
-            });
-            var price=pool.submit(()->{
-                start.await();
-                return offers.approveSuggestedKzt(seller,t.tenant(),draft.id(),
-                        new java.math.BigDecimal("110.0000"),pub.rowVersion());
-            });
-            start.countDown();
-            var order=checkout.get(10,java.util.concurrent.TimeUnit.SECONDS);
-            assertThat(price.get(10,java.util.concurrent.TimeUnit.SECONDS).unitPrice())
-                    .isEqualByComparingTo("110.0000");
-            var snap=jdbc.queryForObject("""
-                SELECT unit_price_snapshot FROM crm.sales_order_line
-                WHERE tenant_id=? AND order_id=?
-                """,java.math.BigDecimal.class,t.tenant(),order.order().orderId());
-            assertThat(snap).isIn(new java.math.BigDecimal("100.0000"),
-                    new java.math.BigDecimal("110.0000"));
-            assertThat(offers.priceHistory(seller,t.tenant(),draft.id(),0,10)).hasSize(2);
+        postgresOnly();
+        // Cover regular price updates and approved KZT price, each in both commit orders.
+        for(boolean approval:new boolean[]{false,true}) {
+            for(boolean priceFirst:new boolean[]{false,true}) {
+                Fixture t=fixture();
+                grant(t,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+                VerifiedActor seller=verified(t.staff());
+                String slug="cur-race-"+UUID.randomUUID();
+                var storeDraft=storefronts.createDraft(seller,t.tenant(),slug);
+                storefronts.publish(seller,t.tenant(),storeDraft.id(),storeDraft.rowVersion());
+                UUID item=UUID.randomUUID();
+                jdbc.update("""
+                        INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
+                        VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
+                        """,t.tenant(),item,"CUR-RACE-"+UUID.randomUUID());
+                var draft=offers.createDraft(seller,t.tenant(),item,"Race widget",
+                        new java.math.BigDecimal("100.0000"),"KZT");
+                var pub=offers.publish(seller,t.tenant(),draft.id(),draft.rowVersion());
+                String email="cur-race-"+UUID.randomUUID()+"@example.kz";
+                String key="cur-race-"+UUID.randomUUID();
+                var next=new java.math.BigDecimal("110.0000");
+                java.util.function.Supplier<StorefrontOfferService.Offer> price=()->approval
+                        ?offers.approveSuggestedKzt(seller,t.tenant(),draft.id(),next,pub.rowVersion())
+                        :offers.updatePrice(seller,t.tenant(),draft.id(),"Updated widget",next,"KZT",pub.rowVersion());
+                java.util.function.Supplier<kz.rm.autoorder.AutoOrderService.CheckoutResult> checkout=()->
+                        autoOrders.checkout(slug,email,key,java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(draft.id(),2)));
+                kz.rm.autoorder.AutoOrderService.CheckoutResult order;
+                StorefrontOfferService.Offer changed;
+                if(priceFirst) {
+                    var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,price,checkout);
+                    assertThat(race.secondFailure()).isNull();
+                    changed=race.first();order=race.second();
+                } else {
+                    var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,checkout,price);
+                    assertThat(race.secondFailure()).isNull();
+                    order=race.first();changed=race.second();
+                }
+                assertThat(changed.unitPrice()).isEqualByComparingTo(next);
+                assertThat(changed.rowVersion()).isEqualTo(pub.rowVersion()+1);
+                UUID orderId=order.order().orderId();
+                var expected=new java.math.BigDecimal(priceFirst?"110.0000":"100.0000");
+                assertThat(jdbc.queryForObject("""
+                        SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?
+                        """,java.math.BigDecimal.class,t.tenant(),orderId)).isEqualByComparingTo(expected);
+                assertThat(jdbc.queryForObject("""
+                        SELECT title_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?
+                        """,String.class,t.tenant(),orderId)).isEqualTo(priceFirst&&!approval?"Updated widget":"Race widget");
+                assertThat(jdbc.queryForObject("SELECT total_amount FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                        java.math.BigDecimal.class,t.tenant(),orderId)).isEqualByComparingTo(expected.multiply(java.math.BigDecimal.valueOf(2)));
+                assertThat(jdbc.queryForObject("SELECT currency FROM crm.sales_order WHERE tenant_id=? AND id=?",
+                        String.class,t.tenant(),orderId)).isEqualTo("KZT");
+                assertThat(offers.priceHistory(seller,t.tenant(),draft.id(),0,10)).hasSize(2);
+                assertThat(checkout.get().order().orderId()).isEqualTo(orderId);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                        Integer.class,t.tenant())).isEqualTo(1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_line WHERE tenant_id=?",
+                        Integer.class,t.tenant())).isEqualTo(1);
+                assertThat(jdbc.queryForObject("""
+                        SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?
+                        """,java.math.BigDecimal.class,t.tenant(),orderId)).isEqualByComparingTo(expected);
+            }
         }
     }
 
