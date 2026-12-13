@@ -1,0 +1,3862 @@
+{
+  "schema": "RM-MVP-BSR-FINAL-R1A/1",
+  "evidenceSha": "cc2ca7f75cd824f5395ada46c1049a7808ba727e",
+  "branch": "base_dev",
+  "scope": "HISTORICAL_EXACT_SHA_RECONCILIATION_ONLY",
+  "admission": "HOLD",
+  "policy": "Actual execution is supporting evidence; no FAS/BSR or release promotion. No cross-SHA evidence reuse. Existing canonical 56-row service gate and all CI gates unchanged.",
+  "sources": [
+    {
+      "path": "docs/spec/RM-BSR-R1-TRACEABILITY-R1.1.json",
+      "blob": "afeb6ade816d001d49bda2e0a23045357683caaf"
+    },
+    {
+      "path": "docs/spec/RM-MVP-CORE-P0-SERVICE-EVIDENCE-v1.json",
+      "blob": "299e9a35bba67b0757b502483bfa39ff1c3e3d83"
+    },
+    {
+      "path": "docs/frontend/r4-design/ux/bsr-semantic-design-review-v1.json",
+      "blob": "63b158113a3e6d76a5c31463474086d54c747cdd"
+    },
+    {
+      "path": "docs/spec/RM-BSR-R1-SERVICE-SCENARIO-QUALIFICATION.md",
+      "blob": "30ff47be780a8b03aadd1b92b38a7c543be1ef93"
+    }
+  ],
+  "artifacts": {
+    "manifest": {
+      "id": 16657498300,
+      "runId": 49069338302,
+      "entry": "rm-exact-sha-manifest.json",
+      "sha256": "e83553ab9504b92dfff820dda8338456cc4a876d8ae25c1c639bacd4f23044bb"
+    },
+    "legacyService": {
+      "entry": "rm-mvp-service-coverage.json",
+      "sha256": "b7546d953a759fba1607523747cf170e89ab193f692b5e80c969ad20ee1c36e8",
+      "mappingSha256": "0a5169a2985b636f0d54ee79f47759aec06ecc5a461fae549cc928a970da9288",
+      "bindingRows": 87,
+      "bindingSanityFNV64": "55ede38747e3b214"
+    },
+    "pg": {
+      "id": 16657937795,
+      "runId": 49069338227,
+      "jobId": 150944416129,
+      "sha256": "a55ff9f831145ec603d02a75132979b53bcc82445ec2eedb3603b77be17561bb",
+      "tests": 1737,
+      "passed": 1697,
+      "skipped": 40
+    },
+    "runtime": {
+      "id": 16657476849,
+      "runId": 49069338151,
+      "jobId": 150939026891,
+      "markers": 20,
+      "elapsedSeconds": 38.9
+    },
+    "fixtures": {
+      "id": 16657775116,
+      "tests": 111
+    },
+    "task": {
+      "id": 16657920076,
+      "runId": 49069338156,
+      "jobId": 150939026682
+    }
+  },
+  "summary": {
+    "required": 59,
+    "legacyServiceRows": 56,
+    "legacySupporting": 48,
+    "legacyGap": 8,
+    "notInLegacy": 3,
+    "oldUniquePgMethods": 83,
+    "additionalCheckedCandidateMethods": 40,
+    "additionalUniqueBeyondLegacy": 32,
+    "uniquePgMethods": 115,
+    "pgEvidenceRows": 57,
+    "workflowOnlyRows": 2,
+    "actualEvidenceRows": 59,
+    "accepted": 0,
+    "groups": {
+      "R1B": {
+        "total": 8,
+        "legacyGaps": 1,
+        "missingLegacy": 0,
+        "actualEvidence": 8,
+        "accepted": 0
+      },
+      "R1C": {
+        "total": 8,
+        "legacyGaps": 1,
+        "missingLegacy": 0,
+        "actualEvidence": 8,
+        "accepted": 0
+      },
+      "R1D": {
+        "total": 6,
+        "legacyGaps": 0,
+        "missingLegacy": 0,
+        "actualEvidence": 6,
+        "accepted": 0
+      },
+      "R1E": {
+        "total": 12,
+        "legacyGaps": 2,
+        "missingLegacy": 0,
+        "actualEvidence": 12,
+        "accepted": 0
+      },
+      "R1F": {
+        "total": 17,
+        "legacyGaps": 1,
+        "missingLegacy": 0,
+        "actualEvidence": 17,
+        "accepted": 0
+      },
+      "R1G": {
+        "total": 3,
+        "legacyGaps": 0,
+        "missingLegacy": 3,
+        "actualEvidence": 3,
+        "accepted": 0
+      },
+      "R1H": {
+        "total": 5,
+        "legacyGaps": 3,
+        "missingLegacy": 0,
+        "actualEvidence": 5,
+        "accepted": 0
+      }
+    }
+  },
+  "excluded": [
+    {
+      "id": "BSR-FILES-02",
+      "scope": "REGRESSION_IF_PRESENT"
+    },
+    {
+      "id": "BSR-FX-02",
+      "scope": "REGRESSION_IF_PRESENT"
+    },
+    {
+      "id": "BSR-FIN-02",
+      "scope": "POST_MVP"
+    },
+    {
+      "id": "BSR-INS-01",
+      "scope": "POST_MVP"
+    },
+    {
+      "id": "BSR-INS-02",
+      "scope": "POST_MVP"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "CORE-IAM-01",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Verified signed principal/email proof → create first tenant twice/restart → one workspace/org/owner, no implicit business grants",
+      "normativeTags": [
+        "IDEM",
+        "TEN",
+        "INV",
+        "REAL"
+      ],
+      "pageCandidates": [
+        "IAM-P01",
+        "IAM-P06",
+        "IAM-P05"
+      ],
+      "operationCandidates": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmNativeLogin",
+        "rmRequestRegistration",
+        "rmVerifyRegistration"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "verifiedEmailFirstTenantIsAtomicAndExactRetryIsIdempotent",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "signedOnboardingDenialsAndReplayPreserveIndependentFootprint",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "concurrentFirstTenantRequestsProduceOneOwnerAndNoOrphanRows",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Signed access token → resolver → onboarding; restart/replay и независимый подсчёт org/member/orphan.",
+      "review": "Reviewed signedOnboardingDenialsAndReplayPreserveIndependentFootprint and concurrentFirstTenantRequestsProduceOneOwnerAndNoOrphanRows at exact SHA. Signed resolver, verified email, exact replay, denied outsider and one winner SQL footprint are directly asserted.",
+      "remainingAcceptance": "Process restart / durable replay and explicit no implicit business grants after actual UI onboarding; independent per-variant review.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-IAM-02",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Unverified/disabled/foreign principal → onboarding → deny, no orphan",
+      "normativeTags": [
+        "DENY",
+        "TEN",
+        "RBAC",
+        "PII"
+      ],
+      "pageCandidates": [
+        "IAM-P01",
+        "IAM-P06",
+        "IAM-P05"
+      ],
+      "operationCandidates": [
+        "rmIamCreateTenant",
+        "rmIamOwnTenants",
+        "rmIamSelectTenant",
+        "rmNativeLogin"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "unverifiedEmailSuspensionAndForeignTenantRejectWithoutWrites",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "signedOnboardingDenialsAndReplayPreserveIndependentFootprint",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "R4FirstTenantOnboardingQualificationTest",
+          "method": "independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay",
+          "sourcePath": "src/test/java/kz/rm/iam/R4FirstTenantOnboardingQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Отказы onboarding и JWT пока в разных тестах; проверить все owner-дельты.",
+      "review": "Reviewed signedOnboardingDenialsAndReplayPreserveIndependentFootprint and independentFootprintRejectsForeignAndUnverifiedRequestsAndPreservesReplay. Six-field empty footprint for unverified/invalid signed tokens/foreign/suspended principal, preserved successful owner footprint.",
+      "remainingAcceptance": "Verify footprint implementation and every required variant against current native/OIDC boundary; durable per-variant review. Do not call whole BSR accepted from service test alone.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-IAM-03",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Owner with explicit rights invites → employee accepts → grant → real business command; AB grants differ → only allowed action",
+      "normativeTags": [
+        "RBAC",
+        "ESC",
+        "TEN",
+        "AUD"
+      ],
+      "pageCandidates": [
+        "ORG-P08",
+        "IAM-P11",
+        "ORG-P11",
+        "ORG-P12"
+      ],
+      "operationCandidates": [
+        "acceptVersioned",
+        "inviteVersioned",
+        "listVersionedInvitations",
+        "rmIamAssignRole",
+        "rmIamGrantPermission",
+        "rmIamMemberEffectiveAccess"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "UserRoleMatrixR31QualificationTest",
+          "method": "urR31ExplicitGrantsAuthorizeEachRoleAndRevocationFencesNextCommand",
+          "sourcePath": "src/test/java/kz/rm/iam/UserRoleMatrixR31QualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "BusMvpServiceJourneyQualificationTest",
+          "method": "busMvpJ1OrganizationEmployeeCustomerTaskSkuOrderStockHistoryPg",
+          "sourcePath": "src/test/java/kz/rm/iam/BusMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "UserRoleMatrixR31QualificationTest",
+          "method": "urR31DualTenantMemberHasDifferentPermissionsAndRevocationIsLocal",
+          "sourcePath": "src/test/java/kz/rm/iam/UserRoleMatrixR31QualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "IamNativeHttpQualificationTest",
+          "method": "recipientCodeEnrollmentEffectiveAccessAndOwnershipUseRealNativeSessions",
+          "sourcePath": "src/test/java/kz/rm/iam/IamNativeHttpQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Связать invite/accept/grants и бизнес-команду с signed identity и AB-grants в одном варианте.",
+      "review": "Actual native enrollment, role matrix and service journey methods executed; body reconciliation pending.",
+      "remainingAcceptance": "One reviewed signed A/B/AB variant connecting invite, accept, grant, business command and independent owner deltas.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-IAM-04",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Active employee/order → revoke and confirm A→B/B→A → committed authorized winner only",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "LOCK",
+        "DENY"
+      ],
+      "pageCandidates": [
+        "ORG-P11",
+        "ORG-P16",
+        "SAL-P04",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "confirmSellerOrder",
+        "offboardMember",
+        "reviewOffboarding",
+        "rmIamMemberDetail",
+        "rmIamUnassignRole"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "postgresSalesConfirmationFencesConcurrentPermissionRevocation",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "postgresSalesConfirmationFencesActualMembershipSuspension",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "TenantRbacRevocationQualificationTest",
+          "method": "commandCannotProceedUntilEarlierRevocationCommits",
+          "sourcePath": "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "TenantRbacRevocationQualificationTest",
+          "method": "activeCommandCompletesBeforeConcurrentRevocationCommits",
+          "sourcePath": "src/test/java/kz/rm/iam/TenantRbacRevocationQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Both permission-revoke/confirm schedules implemented with signed JWT and observed PG blocking edge. Account/membership suspension variants and persisted independent evidence still pending.",
+      "review": "Actual SALES permission and membership suspension tests plus generic lock schedules executed; legacy service map already includes signed both-order permission tests.",
+      "remainingAcceptance": "Review both order schedules for every account/membership/permission variant and durable order/reservation/event oracle.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-IAM-05",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-05",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Linked buyer → suspend/delete races link read/checkout → no post-revoke new access, retain permitted immutable evidence",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "PII",
+        "XD"
+      ],
+      "pageCandidates": [
+        "BUY-P03",
+        "BUY-P07",
+        "CRM-P14"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmrevokeLink",
+        "listBuyerOrders"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "PublishedQrCheckoutQualificationTest",
+          "method": "qrMvpSuspendOrDeleteVersusCheckoutBothCommitOrders",
+          "sourcePath": "src/test/java/kz/rm/autoorder/PublishedQrCheckoutQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmBuyerLinkQualificationTest",
+          "method": "postgresBothCommitOrdersForDeleteVersusConfirm",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к складу не относится к блокировке покупателя; раздельно checkout/link/read и retention.",
+      "review": "Actual checkout suspension/deletion and link confirmation concurrency tests found despite legacy GAP; source bodies require variant review.",
+      "remainingAcceptance": "Reconcile link read versus account revoke, retained immutable references, both commit orders and no new read.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-IAM-06",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-IAM-06",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Warehouse A grant only → attempt B; revoke × pick/handover both orders → scope enforced",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "TEN",
+        "ESC"
+      ],
+      "pageCandidates": [
+        "ORG-P14",
+        "PCK-P04",
+        "HND-P03"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "pickingQueue",
+        "rmIamAssignWarehouseStaff",
+        "rmIamRevokeWarehouseStaff"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr05WrongWarehouseAndRevokedAssignmentBlockPreparation",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06bPgHandoverCommitPrecedesConcurrentScopeRevocation",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06bPgScopeRevocationCommitPrecedesHandoverAdmission",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "ORDINARY_WAREHOUSE_STAFF_PICKING",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "ORDINARY_WAREHOUSE_STAFF_REVOKED",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "PICKER_ASSIGN_REASSIGN_REVOKE",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Both pick/revoke schedules added to existing scope-revocation test; legacy handover schedules remain supporting. Full strict verified QR setup and durable evidence pending.",
+      "review": "Actual both-order handover scope tests and browser staff/picker revoke markers. Legacy map already includes both pick/revoke schedules.",
+      "remainingAcceptance": "Strict signed QR setup, cross-warehouse A/B/AB and independent pick/receipt/movement evidence.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-ORG-01",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-ORG-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Authorized staff create/update/deactivate/reactivate/close location; stale version and active stock deny",
+      "normativeTags": [
+        "INV",
+        "BOUND",
+        "IMM",
+        "AUD"
+      ],
+      "pageCandidates": [
+        "ORG-P05",
+        "INV-P01",
+        "INV-P16"
+      ],
+      "operationCandidates": [
+        "closeOrganizationLocation",
+        "createOrganizationLocation",
+        "deactivateOrganizationLocation",
+        "listInventoryReservations",
+        "reactivateOrganizationLocation",
+        "searchOrganizationLocations",
+        "updateOrganizationLocation"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresConfirmedOrderWinsThenDeactivationIsBlockedByReservation",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationLifecycleQualificationTest",
+          "method": "typedCreateUpdateNoOpStaleAndUnicodeAreAuditedAtomically",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationLifecycleQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationLifecycleQualificationTest",
+          "method": "stockBearingWarehouseCanPauseButCannotCloseUntilLawfulWriteOff",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationLifecycleQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Разделить INACTIVE с остатком и CLOSED без остатка; нормативное расхождение §12.3.",
+      "review": "Actual lifecycle and stock-bearing warehouse close guard methods.",
+      "remainingAcceptance": "Read full lifecycle/permission/history body, verify INACTIVE may preserve on-hand and CLOSED requires zero stock; actual UI location operations and per-variant acceptance.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-ORG-02",
+      "increment": "R1B",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-ORG-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Close/deactivate × receipt/transfer/confirm both orders → valid winner, no stranded stock",
+      "normativeTags": [
+        "CONC",
+        "LOCK",
+        "XD",
+        "DENY"
+      ],
+      "pageCandidates": [
+        "ORG-P05",
+        "INV-P07",
+        "SAL-P04"
+      ],
+      "operationCandidates": [
+        "closeOrganizationLocation",
+        "confirmSellerOrder",
+        "deactivateOrganizationLocation",
+        "receiveInventoryStock",
+        "transferInventoryStock"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresDeactivationWinsThenNewConfirmationRollsBackToPlaced",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresConfirmedOrderWinsThenDeactivationIsBlockedByReservation",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresCommittedTransferWinsAndPauseRetainsPhysicalLedgerConservation",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresPausedTargetWinsThenTransferCannotCreateAnyLeg",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresReceiptWinsThenDeactivationWaitsAndPreservesPostedMovement",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "OrganizationLocationR11ConcurrencyQualificationTest",
+          "method": "postgresDeactivationWinsThenReceiptCannotInitializeOrPost",
+          "sourcePath": "src/test/java/kz/rm/organization/OrganizationLocationR11ConcurrencyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Дополнить остальные пары transfer/confirm/close из того же класса; сохранить остаток при законной деактивации.",
+      "review": "Reviewed bodies for confirm-first and deactivate-first, transfer-first and pause-first: latch/blocked loser, reservation/order/event and stock movement SQL oracles. Receipt-first/deactivate-first also executed.",
+      "remainingAcceptance": "Review receipt bodies and close-vs-receipt/transfer/confirm applicable variants; signed entrypoint and normative no-stranding rule. Legal INACTIVE with preserved stock is not CLOSED.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-01",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Create PERSON/COMPANY and contacts as allowed actor; foreign contact/name duplicate → correct ownership, no inferred merge",
+      "normativeTags": [
+        "TEN",
+        "PII",
+        "INV",
+        "REAL"
+      ],
+      "pageCandidates": [
+        "CRM-P02",
+        "CRM-P03",
+        "CRM-P04",
+        "CRM-P05",
+        "CRM-P07"
+      ],
+      "operationCandidates": [
+        "crmContactList",
+        "crmContractCreate",
+        "crmContractList",
+        "crmCreateContact",
+        "crmCreatecompanies",
+        "crmCreatepersons",
+        "crmCustomerList",
+        "crmInteractionCreate"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "method": "crmSvc01CustomerContactInteractionAndContractJourneyPersistsAcrossReads",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Нужны PERSON и COMPANY, same-name без merge, независимые encrypted/foreign-row oracles.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Нужны PERSON и COMPANY, same-name без merge, независимые encrypted/foreign-row oracles.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-02",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Two updates with same version, search empty/bounded/filter → one correct version, no foreign rows",
+      "normativeTags": [
+        "LOCK",
+        "TEN",
+        "BOUND",
+        "PII"
+      ],
+      "pageCandidates": [
+        "CRM-P04",
+        "CRM-P05",
+        "CRM-P01"
+      ],
+      "operationCandidates": [
+        "crmContactGet",
+        "crmCustomerGet",
+        "crmCustomerList",
+        "crmUpdateContact",
+        "crmUpdatecompany",
+        "crmUpdateperson"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmR1aQualificationTest",
+          "method": "postgresSfcPersonSameVersionWritesOneEncryptedWinner",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "method": "postgresSfcCompanySameVersionWritesOneMetadataWinner",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "method": "crmR14TwoWritersSameContactVersionExactlyOneCommits",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmR1aQualificationTest",
+          "method": "customerAndContactSearchAreBoundedTenantScopedAndPrivacyMinimized",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmR1aQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Customer PERSON/COMPANY CAS, contact CAS and bounded/filtered tenant search now have reviewed required proofs; independent customer/contact ID and count oracle added. Strict signed actor variant, deterministic distinct-actor contact race and persisted per-variant evidence/independent review remain open.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Customer PERSON/COMPANY CAS, contact CAS and bounded/filtered tenant search now have reviewed required proofs; independent customer/contact ID and count oracle added. Strict signed actor variant, deterministic distinct-actor contact race and persisted per-variant evidence/independent review remain open.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-03",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-03",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Archive customer/contract × open order creation both orders → approved policy, order snapshot retained",
+      "normativeTags": [
+        "CONC",
+        "IMM",
+        "XD",
+        "COMP"
+      ],
+      "pageCandidates": [
+        "CRM-P04",
+        "CRM-P08",
+        "SAL-P02",
+        "SAL-P07"
+      ],
+      "operationCandidates": [
+        "createSellerManualOrder",
+        "crmArchiveCustomer",
+        "crmContractChangeStatus",
+        "getSellerOrder",
+        "getSellerOrderEvents"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmBuyerLinkQualificationTest",
+          "method": "postgresSfcArchiveBeforeRealCheckoutPreservesCommercialLedger",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmBuyerLinkQualificationTest",
+          "method": "postgresSfcRealCheckoutBeforeArchivePreservesCommercialLedger",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к consent ошибочна; заказ связан с IAM buyer, не прямо с CRM customer/contract; нужен контракт архивации и hash заказа.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка к consent ошибочна; заказ связан с IAM buyer, не прямо с CRM customer/contract; нужен контракт архивации и hash заказа.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-04",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Record interaction→assign→nextAction→complete; repeated request and inactive assignee → correct history",
+      "normativeTags": [
+        "INV",
+        "IDEM",
+        "AUD",
+        "PII"
+      ],
+      "pageCandidates": [
+        "CRM-P09",
+        "CRM-P10"
+      ],
+      "operationCandidates": [
+        "crmInteractionAssign",
+        "crmInteractionComplete",
+        "crmInteractionCreate",
+        "crmInteractionGet",
+        "crmInteractionHistory",
+        "crmInteractionList",
+        "crmInteractionNextAction"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "method": "interactionLifecycleIsIdempotentTenantScopedAndHistoryImmutable",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "method": "crm99ForeignAndSuspendedAssigneeProduceZeroInteractionSideEffects",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CrmInteractionQualificationTest",
+          "method": "crmR21bPostgresBothTerminalCommitOrdersAreLinearizable",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmInteractionQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Lifecycle, request replay/conflict, inactive/foreign assignee and terminal races bound. Added independent persisted row and ordered event version/actor oracle. Strict signed actor variant, observed PostgreSQL lock edge and durable per-variant evidence/independent review remain open.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Lifecycle, request replay/conflict, inactive/foreign assignee and terminal races bound. Added independent persisted row and ordered event version/actor oracle. Strict signed actor variant, observed PostgreSQL lock edge and durable per-variant evidence/independent review remain open.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CAT-01",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CAT-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Create draft PRODUCT, translation, price→publish; invalid price/currency/foreign SKU denied",
+      "normativeTags": [
+        "BOUND",
+        "PROP",
+        "TEN",
+        "INV"
+      ],
+      "pageCandidates": [
+        "CAT-P03",
+        "CAT-P06",
+        "CAT-P07",
+        "CAT-P10"
+      ],
+      "operationCandidates": [
+        "addCatalogPrice",
+        "createCatalogItem",
+        "getCatalogItem",
+        "publishCatalogItem",
+        "searchCatalogItems",
+        "translateCatalogItem"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CatalogQualificationTest",
+          "method": "twoTenantCatalogSkuPricePublicationAndReadOnlyBoundary",
+          "sourcePath": "src/test/java/kz/rm/catalog/CatalogQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Дополнить точные price/quantity bounds, invalid currency и negative zero-effect oracles.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Дополнить точные price/quantity bounds, invalid currency и negative zero-effect oracles.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CAT-02",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CAT-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Publish/checkout, then change catalog/offer price × new checkout → coherent price, old order unchanged",
+      "normativeTags": [
+        "IMM",
+        "OWN",
+        "XD",
+        "CONC"
+      ],
+      "pageCandidates": [
+        "CAT-P07",
+        "STO-P07",
+        "STO-P08",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "addCatalogPrice",
+        "checkoutQr",
+        "getCatalogHistory",
+        "getCatalogPrices",
+        "getSellerOrder",
+        "updateCatalogModel",
+        "updateTenantStorefrontPrice"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CatalogQualificationTest",
+          "method": "draftTranslationsAndVersionCasCannotLeakOtherTenant",
+          "sourcePath": "src/test/java/kz/rm/catalog/CatalogQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Catalog CAS сам по себе не доказывает коммерческую цену; проверить обе истории и old-order hash при drift.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Catalog CAS сам по себе не доказывает коммерческую цену; проверить обе истории и old-order hash при drift.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CAT-03",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CAT-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Archive × receive/stocktake/publish both orders → no invalid active SKU use",
+      "normativeTags": [
+        "CONC",
+        "LOCK",
+        "DENY",
+        "XD"
+      ],
+      "pageCandidates": [
+        "CAT-P10",
+        "INV-P04",
+        "INV-P13",
+        "STO-P10"
+      ],
+      "operationCandidates": [
+        "archiveCatalogItem",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "startInventoryStocktake"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CommercialCoreE2EQualificationTest",
+          "method": "postgresArchiveAndOfferPublicationAreSerializedInBothOrders",
+          "sourcePath": "src/test/java/kz/rm/integration/CommercialCoreE2EQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "В том же классе есть receipt-first; stocktake race и обе стороны всех конфликтов требуют отдельной привязки.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "В том же классе есть receipt-first; stocktake race и обе стороны всех конфликтов требуют отдельной привязки.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-STO-01",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-STO-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Draft→publish→pause/resume with correct roles; stale version/disabled workspace deny",
+      "normativeTags": [
+        "LOCK",
+        "RBAC",
+        "TEN",
+        "AUD"
+      ],
+      "pageCandidates": [
+        "STO-P02",
+        "STO-P03",
+        "STO-P01"
+      ],
+      "operationCandidates": [
+        "createTenantStorefront",
+        "discoverTenantStorefront",
+        "pauseTenantStorefront",
+        "publishTenantStorefront",
+        "readTenantStorefront"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "StorefrontManagementQualificationTest",
+          "method": "sellerCanCreatePublishPauseAndResumeWithAuditAndStaleCheck",
+          "sourcePath": "src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Resume выполняется publish с актуальной версией; отдельно revoked role, inactive workspace и tenant.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Resume выполняется publish с актуальной версией; отдельно revoked role, inactive workspace и tenant.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-STO-02",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-STO-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Offer draft→price→publish→pause/hide; duplicate/stale revisions reject",
+      "normativeTags": [
+        "IDEM",
+        "IMM",
+        "BOUND",
+        "OWN"
+      ],
+      "pageCandidates": [
+        "STO-P05",
+        "STO-P06",
+        "STO-P07",
+        "STO-P10"
+      ],
+      "operationCandidates": [
+        "createTenantStorefrontOffer",
+        "hideTenantStorefrontOffer",
+        "pauseTenantStorefrontOffer",
+        "publishTenantStorefrontOffer",
+        "readTenantStorefrontPriceHistory",
+        "searchTenantStorefrontOffers",
+        "updateTenantStorefrontPrice"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "StorefrontManagementQualificationTest",
+          "method": "offerVersionCasAndCheckoutSnapshotStayImmutable",
+          "sourcePath": "src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "STOREFRONT_COMMERCIAL_CONTEXT_CAS",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "У price update CAS/no-op, а не универсальный request-key receipt; привязать hide и invalid product.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "У price update CAS/no-op, а не универсальный request-key receipt; привязать hide и invalid product.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-STO-03",
+      "increment": "R1D",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-STO-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Revoke×publish and pause×checkout both orders → no stale grant or mixed snapshot",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "XD",
+        "DENY"
+      ],
+      "pageCandidates": [
+        "STO-P03",
+        "BUY-P01",
+        "BUY-P03"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "pauseTenantStorefront",
+        "publishTenantStorefrontOffer",
+        "rmIamRevokePermission"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "StorefrontManagementQualificationTest",
+          "method": "postgresCommittedStorefrontPauseBlocksNewCheckoutWithoutPartialOrder",
+          "sourcePath": "src/test/java/kz/rm/storefront/StorefrontManagementQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Оба теста кандидаты; доказать именно publication и оба управляемых порядка pause × checkout.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Оба теста кандидаты; доказать именно publication и оба управляемых порядка pause × checkout.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-01",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "List checkout same key/payload, conflict and lost response/restart → one order per contract",
+      "normativeTags": [
+        "IDEM",
+        "TIME",
+        "CRASH",
+        "INV"
+      ],
+      "pageCandidates": [
+        "BUY-P03",
+        "BUY-P07",
+        "SAL-P01",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "getSellerOrder",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "searchSellerOrders"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CommercialCoreE2EQualificationTest",
+          "method": "skuToSellerOfferToCheckoutToFulfillmentToReconciliation",
+          "sourcePath": "src/test/java/kz/rm/integration/CommercialCoreE2EQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Сквозной happy path из старой карты не доказывает конфликт ключа; отдельно lost response и process restart.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Сквозной happy path из старой карты не доказывает конфликт ключа; отдельно lost response и process restart.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-02",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-02",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Price/pause change×checkout both orders → acknowledged version or reconfirm, no new order on deny",
+      "normativeTags": [
+        "CONC",
+        "XD",
+        "DENY",
+        "IMM"
+      ],
+      "pageCandidates": [
+        "BUY-P03",
+        "STO-P07",
+        "STO-P03"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "getSellerOrder",
+        "pauseTenantStorefront",
+        "updateTenantStorefrontPrice"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "PublishedQrCheckoutQualificationTest",
+          "method": "qr03SellerPriceChangeRejectsStaleAcceptanceBeforeBuyerProvisioning",
+          "sourcePath": "src/test/java/kz/rm/autoorder/PublishedQrCheckoutQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "SellerOfferQualificationTest",
+          "method": "postgresCheckoutPauseSerializesWithoutPartialOrders",
+          "sourcePath": "src/test/java/kz/rm/storefront/SellerOfferQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "REACT_PRICE_RECONFIRMATION_DOUBLE_CHANGE",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "STALE_MULTI_LINE_PRICE_REJECTED",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "BUYER_QR_PRICE_RECONFIRMATION_ACTUAL_409",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к duplicate checkout не покрывает stale price/pause; отдельно verified QR и обычный route.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка к duplicate checkout не покрывает stale price/pause; отдельно verified QR и обычный route.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-03",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "PLACED order with multiple lines → confirm selected active warehouse → full reserves only now",
+      "normativeTags": [
+        "INV",
+        "PART",
+        "TEN",
+        "REAL"
+      ],
+      "pageCandidates": [
+        "SAL-P02",
+        "SAL-P04",
+        "INV-P16"
+      ],
+      "operationCandidates": [
+        "confirmSellerOrder",
+        "getInventoryReservation",
+        "getSellerOrder",
+        "listInventoryReservations"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "confirmAndCancelAreAtomicAndRetriesAreIdempotent",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "MANUAL_ORDER_RESERVATION_2_STOCK_10_2_8",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "MULTI_LINE_RESERVATION_AND_RELEASE",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Кандидаты вызывают внутренние методы; нужен verified facade, multi-line snapshot и один склад в strict mode.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Кандидаты вызывают внутренние методы; нужен verified facade, multi-line snapshot и один склад в strict mode.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-04",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Last line shortage or injected failure → confirm → all writes rollback",
+      "normativeTags": [
+        "PART",
+        "CRASH",
+        "DENY",
+        "INV"
+      ],
+      "pageCandidates": [
+        "SAL-P04",
+        "INV-P01",
+        "INV-P16"
+      ],
+      "operationCandidates": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "listInventoryReservations",
+        "searchInventoryStockPositions"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "insufficientStockRollsBackStatusAndEveryReservation",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "INSUFFICIENT_MULTI_LINE_ATOMIC_ROLLBACK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Shortage/outer rollback не равны hard crash; подтвердить last-line failure и отсутствие всех success-эффектов.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Shortage/outer rollback не равны hard crash; подтвердить last-line failure и отсутствие всех success-эффектов.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-05",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-05",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Two orders compete for last units and reversed SKU ordering → no oversell/deadlock leak",
+      "normativeTags": [
+        "CONC",
+        "LOCK",
+        "PROP",
+        "INV"
+      ],
+      "pageCandidates": [
+        "SAL-P04",
+        "INV-P01",
+        "INV-P03"
+      ],
+      "operationCandidates": [
+        "confirmSellerOrder",
+        "getSellerOrder",
+        "searchInventoryStockMovements",
+        "searchInventoryStockPositions"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "concurrentOrdersCannotOversellAndCrossTenantCannotCommand",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "opposingMultiSkuOrdersReserveWithoutDeadlock",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Deterministic hot-SKU A/B winner schedules with exact insufficient inventory denial, replay and multi-line rollback; PostgreSQL execution and strict warehouse scope variants pending.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Deterministic hot-SKU A/B winner schedules with exact insufficient inventory denial, replay and multi-line rollback; PostgreSQL execution and strict warehouse scope variants pending.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-06",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-06",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Cancel×confirm and cancel×fulfill both orders → one valid final state/release/debit",
+      "normativeTags": [
+        "CONC",
+        "COMP",
+        "IDEM",
+        "XD"
+      ],
+      "pageCandidates": [
+        "SAL-P04",
+        "SAL-P05",
+        "SAL-P06",
+        "SAL-P07"
+      ],
+      "operationCandidates": [
+        "cancelSellerOrder",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "getInventoryReservationEvents",
+        "getSellerOrderEvents"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "r13PostgresCancelVsFulfillRaceHasExactlyOneTerminalOutcome",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "CANCEL_RELEASE_STOCK_10_0_10",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "MULTI_LINE_RESERVATION_AND_RELEASE",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Four deterministic STANDARD order cancel/confirm and cancel/fulfill commit orders, exact loser denial and terminal replay; strict pickup route and durable SQL artifacts remain open.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Four deterministic STANDARD order cancel/confirm and cancel/fulfill commit orders, exact loser denial and terminal replay; strict pickup route and durable SQL artifacts remain open.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-07",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-07",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "PREPARING pick×cancel both orders → deny or approved physical reversal, preserve pick",
+      "normativeTags": [
+        "CONC",
+        "COMP",
+        "IMM",
+        "XD"
+      ],
+      "pageCandidates": [
+        "PCK-P04",
+        "SAL-P05",
+        "PCK-P06",
+        "HND-P06"
+      ],
+      "operationCandidates": [
+        "cancelSellerOrder",
+        "confirmPickedLine",
+        "getSellerOrder",
+        "resolvePickingPhysical",
+        "startPickupBuyerChangeRecovery"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "confirmAndCancelAreAtomicAndRetriesAreIdempotent",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Есть последовательный picked-deny; не найден самостоятельный детерминированный pick × cancel в обоих порядках.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Есть последовательный picked-deny; не найден самостоятельный детерминированный pick × cancel в обоих порядках.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-08",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-08",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Proof-required order → generic fulfill; allowed nonpickup separate → deny bypass",
+      "normativeTags": [
+        "ESC",
+        "DENY",
+        "OWN",
+        "INV"
+      ],
+      "pageCandidates": [
+        "HND-P02",
+        "HND-P03",
+        "SAL-P06"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "previewPickupHandover"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "decFul01PickupProofRequiredBlocksGenericFulfillBeforePreparing",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "SQL fixture proof-mode допустим для локального fence; полный путь должен создавать mode через verified QR checkout.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "SQL fixture proof-mode допустим для локального fence; полный путь должен создавать mode через verified QR checkout.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-09",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-09",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Generic fulfill×secure pickup both orders → exactly one legal debit with proof",
+      "normativeTags": [
+        "CONC",
+        "ESC",
+        "IDEM",
+        "XD"
+      ],
+      "pageCandidates": [
+        "SAL-P06",
+        "HND-P03",
+        "INV-P03"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrMvpServiceJourneyQualificationTest",
+          "method": "qrMvpJ1VerifiedListPriceToHandoverAndRestockPg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrMvpServiceJourneyQualificationTest",
+          "method": "qrMvpJ1NegotiatedPriceToHandoverAndQuarantinePg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "SalesInventoryRbacQualificationTest",
+          "method": "decFul01PickupProofRequiredBlocksGenericFulfillBeforePreparing",
+          "sourcePath": "src/test/java/kz/rm/sales/SalesInventoryRbacQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Strict QR list-price generic-first rollback and negotiated-price pickup-first commit schedules implemented with actual PostgreSQL blocking-edge verification, exact route denial and joined receipt/credential/reservation/movement/event SQL oracle; new exact-SHA execution and persisted variant SQL artifacts pending.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Strict QR list-price generic-first rollback and negotiated-price pickup-first commit schedules implemented with actual PostgreSQL blocking-edge verification, exact route denial and joined receipt/credential/reservation/movement/event SQL oracle; new exact-SHA execution and persisted variant SQL artifacts pending.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-SAL-10",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-SAL-10",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Warehouse grants A not B; revoke × each confirm/prepare/fulfill both orders",
+      "normativeTags": [
+        "RBAC",
+        "TEN",
+        "CONC",
+        "ESC"
+      ],
+      "pageCandidates": [
+        "ORG-P14",
+        "SAL-P04",
+        "PCK-P04",
+        "HND-P03"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "confirmPickedLine",
+        "confirmSellerOrder",
+        "fulfillSellerOrder",
+        "rmIamRevokeWarehouseStaff",
+        "startPicking"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "MvpServiceWarehouseAdmissionQualificationTest",
+          "method": "mvpW3StrictWarehouseAssignmentRequiredForConfirmAndFulfill",
+          "sourcePath": "src/test/java/kz/rm/sales/MvpServiceWarehouseAdmissionQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "MvpServiceWarehouseAdmissionQualificationTest",
+          "method": "mvpW3ReleaseCannotUseTenantGrantAfterWarehouseScopeRevocation",
+          "sourcePath": "src/test/java/kz/rm/sales/MvpServiceWarehouseAdmissionQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "ORDINARY_WAREHOUSE_STAFF_REVOKED",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к picked cancel неверна; квалифицировать strict flag и оба revoke orders для каждой операции.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка к picked cancel неверна; квалифицировать strict flag и оба revoke orders для каждой операции.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-INV-01",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-INV-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Receive/adjust/transfer/stocktake while reserve active; reversed conflicts and invalid negative → conservation",
+      "normativeTags": [
+        "INV",
+        "CONC",
+        "LOCK",
+        "PROP"
+      ],
+      "pageCandidates": [
+        "INV-P04",
+        "INV-P07",
+        "INV-P10",
+        "INV-P15",
+        "INV-P03"
+      ],
+      "operationCandidates": [
+        "correctInventoryStock",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "listInventoryReceipts",
+        "listInventoryTransfers",
+        "postInventoryStocktake",
+        "receiveInventoryStock",
+        "searchInventoryStockMovements",
+        "startInventoryStocktake",
+        "transferInventoryStock"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "InventoryMovementQualificationTest",
+          "method": "concurrentSameKeyPostsExactlyOneMovement",
+          "sourcePath": "src/test/java/kz/rm/inventory/InventoryMovementQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "RECEIPT_10_SERVER_READBACK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Один same-key movement не покрывает transfer/stocktake; расширить реальные команды и ledger baseline.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Один same-key movement не покрывает transfer/stocktake; расширить реальные команды и ledger baseline.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-INV-02",
+      "increment": "R1E",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-INV-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Paged reconciliation concurrent movement; empty page, foreign location → bounded result per declared consistency",
+      "normativeTags": [
+        "BOUND",
+        "CONC",
+        "TEN",
+        "INV"
+      ],
+      "pageCandidates": [
+        "INV-P17",
+        "INV-P18",
+        "INV-P01"
+      ],
+      "operationCandidates": [
+        "getInventoryReconciliationRun",
+        "listInventoryReconciliationFindings",
+        "listInventoryReconciliationRuns",
+        "listInventoryReservations",
+        "scanInventoryReconciliationPositions",
+        "searchInventoryStockPositions",
+        "startInventoryReconciliationRun"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CommercialCoreE2EQualificationTest",
+          "method": "postgresW2ReserveFulfillAndReconciliationNeverObservePartialLedger",
+          "sourcePath": "src/test/java/kz/rm/integration/CommercialCoreE2EQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Отличать per-page REPEATABLE_READ и durable cursor от tenant-wide immutable snapshot; foreign/empty/end cases.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Отличать per-page REPEATABLE_READ и durable cursor от tenant-wide immutable snapshot; foreign/empty/end cases.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-01",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Issue/reprint/revoke/reissue QR; revoke×checkout both orders → old ref no new orders",
+      "normativeTags": [
+        "IDEM",
+        "CONC",
+        "IMM",
+        "TEN"
+      ],
+      "pageCandidates": [
+        "STO-P11",
+        "BUY-P01",
+        "BUY-P03"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "issueStorefrontQr",
+        "readPublicOffer",
+        "readStorefrontQrStatus",
+        "reissueStorefrontQr",
+        "reprintStorefrontQr",
+        "revokeStorefrontQr"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "PublishedOfferQrQualificationTest",
+          "method": "qrP01StableReprintAndCurrentPublishedPriceAfterRevision",
+          "sourcePath": "src/test/java/kz/rm/storefront/PublishedOfferQrQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "STOREFRONT_PRINTABLE_QR_REPRINT",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Стабильный reprint недостаточен; два revoke × checkout schedules и exact committed replay.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Стабильный reprint недостаточен; два revoke × checkout schedules и exact committed replay.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-02",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Anonymous public card with clean public/foreign/private/quarantined media → safe projection only",
+      "normativeTags": [
+        "PII",
+        "TEN",
+        "DENY",
+        "OWN"
+      ],
+      "pageCandidates": [
+        "CAT-P09",
+        "STO-P12",
+        "BUY-P01"
+      ],
+      "operationCandidates": [
+        "getCatalogGallery",
+        "hideTenantStorefrontOffer",
+        "readPublicImage",
+        "readPublicOffer",
+        "revokeStorefrontQr"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "PublishedOfferQrQualificationTest",
+          "method": "qrP03PausedHiddenAndRevokedReferencesCannotExposeCard",
+          "sourcePath": "src/test/java/kz/rm/storefront/PublishedOfferQrQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка проверяет visibility без bytes; negative storage invocation и public derivative отделить от original.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка проверяет visibility без bytes; negative storage invocation и public derivative отделить от original.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-03",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-03",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Available/partial/unknown region preview including empty → advisory only",
+      "normativeTags": [
+        "BOUND",
+        "INV",
+        "OWN"
+      ],
+      "pageCandidates": [
+        "BUY-P01"
+      ],
+      "operationCandidates": [
+        "readPublicOffer"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "RegionalPublicAvailabilityQualificationTest",
+          "method": "qr02bQuantityMustFitOneWarehouseNotSumAcrossTwo",
+          "sourcePath": "src/test/java/kz/rm/inventory/RegionalPublicAvailabilityQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "RegionalPublicAvailabilityQualificationTest",
+          "method": "qr02bUnknownKatoQtyAndRetiredQrCannotLeakInventory",
+          "sourcePath": "src/test/java/kz/rm/inventory/RegionalPublicAvailabilityQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к private order read не относится к regional advisory; проверить zero reservation и отсутствие warehouse leakage.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка к private order read не относится к regional advisory; проверить zero reservation и отсутствие warehouse leakage.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-04",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "QR list checkout with exact ACK; price drift/retry → snapshot or reconfirm",
+      "normativeTags": [
+        "CONC",
+        "IMM",
+        "IDEM",
+        "XD"
+      ],
+      "pageCandidates": [
+        "BUY-P02",
+        "BUY-P03",
+        "BUY-P07"
+      ],
+      "operationCandidates": [
+        "checkoutQr",
+        "listBuyerOrders",
+        "readBuyerOrderByQr",
+        "readPublicOffer"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "PublishedQrCheckoutQualificationTest",
+          "method": "qrMvpVerifiedListCheckoutCreatesOneBuyerOwnedOrder",
+          "sourcePath": "src/test/java/kz/rm/autoorder/PublishedQrCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "REACT_BUYER_CHECKOUT",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "BUYER_QR_PRICE_RECONFIRMATION_ACTUAL_409",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Основной entrypoint checkoutVerified; email-first checkout по умолчанию закрыт; price race отдельно.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Основной entrypoint checkoutVerified; email-first checkout по умолчанию закрыт; price race отдельно.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-05",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-05",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Alternate buyer/seller counter/accept/reject; stale revision/self-accept deny",
+      "normativeTags": [
+        "CONC",
+        "LOCK",
+        "RBAC",
+        "IMM"
+      ],
+      "pageCandidates": [
+        "BUY-P04",
+        "BUY-P05",
+        "SAL-P10",
+        "SAL-P11"
+      ],
+      "operationCandidates": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "listBuyerPriceProposals",
+        "listSellerPriceProposals",
+        "sellerProposalDetail",
+        "sellerRespond",
+        "submitProposal"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrNegotiatedCheckoutQualificationTest",
+          "method": "qr04aCounterThenBuyerAcceptanceCreatesOneQuoteAndImmutableEvents",
+          "sourcePath": "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Добавить точную привязку reject, self-accept, request conflict и конкурентный revision CAS.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Добавить точную привязку reject, self-accept, request conflict и конкурентный revision CAS.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-06",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-06",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Accepted quote → two keys/concurrent checkout/restart → at most one order",
+      "normativeTags": [
+        "IDEM",
+        "CONC",
+        "TIME",
+        "OWN"
+      ],
+      "pageCandidates": [
+        "BUY-P05",
+        "BUY-P03",
+        "BUY-P07"
+      ],
+      "operationCandidates": [
+        "buyerProposalDetail",
+        "checkoutAcceptedQuote",
+        "getSellerOrder",
+        "listBuyerOrders"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrNegotiatedCheckoutQualificationTest",
+          "method": "qr04bAcceptedPriceCreatesOnePlacedOrderWithImmutableQuoteSource",
+          "sourcePath": "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Accepted happy path не доказывает разные ключи/namespace/restart; scope receipt tenant+key, quote uniqueness отдельно.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Accepted happy path не доказывает разные ключи/namespace/restart; scope receipt tenant+key, quote uniqueness отдельно.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-QR-07",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-QR-07",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Expire/withdraw/revoke/suspend×checkout both orders, exact cutoff → winner only",
+      "normativeTags": [
+        "CONC",
+        "LEASE",
+        "RBAC",
+        "DENY"
+      ],
+      "pageCandidates": [
+        "BUY-P05",
+        "SAL-P11",
+        "STO-P11",
+        "BUY-P03"
+      ],
+      "operationCandidates": [
+        "buyerProposalDetail",
+        "buyerRespond",
+        "checkoutAcceptedQuote",
+        "revokeStorefrontQr",
+        "sellerRespond"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrNegotiatedCheckoutQualificationTest",
+          "method": "qr04aExpiredProposalEffectiveStateAndMaterialization",
+          "sourcePath": "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrNegotiatedCheckoutQualificationTest",
+          "method": "qr04bExpiredQuoteFailsWithoutAnyOrderOrReceipt",
+          "sourcePath": "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrNegotiatedCheckoutQualificationTest",
+          "method": "qr04bConcurrentDistinctKeysAtMostOneOrderOnRealPostgres",
+          "sourcePath": "src/test/java/kz/rm/sales/QrNegotiatedCheckoutQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Pending proposal withdrawal versus accept+checkout, buyer suspension/deletion versus quote checkout, actual deadline crossing while PostgreSQL checkout waits, terminal proposal denial and exact replay implemented. Exact cutoff equality, live QR generation revocation semantics for already accepted quotes, persisted independent variant artifacts and new exact-SHA PostgreSQL execution remain open. No post-AGREED WITHDRAW transition exists under QR-04.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Pending proposal withdrawal versus accept+checkout, buyer suspension/deletion versus quote checkout, actual deadline crossing while PostgreSQL checkout waits, terminal proposal denial and exact replay implemented. Exact cutoff equality, live QR generation revocation semantics for already accepted quotes, persisted independent variant artifacts and new exact-SHA PostgreSQL execution remain open. No post-AGREED WITHDRAW transition exists under QR-04.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-PICK-01",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-PICK-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Confirm→prepare→all picks→ready; incomplete pick deny; no debit",
+      "normativeTags": [
+        "INV",
+        "PART",
+        "DENY",
+        "XD"
+      ],
+      "pageCandidates": [
+        "PCK-P01",
+        "PCK-P02",
+        "PCK-P03",
+        "PCK-P04"
+      ],
+      "operationCandidates": [
+        "assignPicker",
+        "confirmPickedLine",
+        "markPickingReady",
+        "pickingProgress",
+        "pickingQueue",
+        "searchInventoryStockPositions",
+        "startPicking"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr05PreparingAndReadyRequireFullPickWithoutDebitingStock",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "PHYSICAL_PICKING_STOCK_10_3_7",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Полный pick/ready/no early debit есть как кандидат; сохранить отдельный incomplete-pick отрицательный oracle.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Полный pick/ready/no early debit есть как кандидат; сохранить отдельный incomplete-pick отрицательный oracle.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-PICK-02",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-PICK-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Buyer issues credential; scoped staff previews; foreign/expired deny",
+      "normativeTags": [
+        "TEN",
+        "RBAC",
+        "PII",
+        "BOUND"
+      ],
+      "pageCandidates": [
+        "BUY-P10",
+        "HND-P02"
+      ],
+      "operationCandidates": [
+        "issuePickupProof",
+        "previewPickupHandover",
+        "readBuyerOrderQr"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06CredentialRequiresVerifiedBuyerAndReadyState",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06PreviewDoesNotConsumeAndCompletedHandoverDebitsOnce",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06ReissueInvalidatesOldSecretAndExpiredProofNeverDebits",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06ForeignWarehouseAndSuspendedStaffCannotUseProof",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "bsrPick02IssuedProofPreviewAndDenialsHaveZeroCommercialEffectsPg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Existing credential lifecycle cases plus new signed verified checkout, preview, tenant/warehouse/permission/expiry denials and REPEATABLE READ full-row zero-effect oracle. New exact-SHA execution, strict configuration and persisted per-variant evidence/independent review remain pending.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Existing credential lifecycle cases plus new signed verified checkout, preview, tenant/warehouse/permission/expiry denials and REPEATABLE READ full-row zero-effect oracle. New exact-SHA execution, strict configuration and persisted per-variant evidence/independent review remain pending.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-PICK-03",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-PICK-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Reissue then old credential deny; new credential handover/retry → one receipt/debit",
+      "normativeTags": [
+        "IDEM",
+        "LEASE",
+        "IMM",
+        "INV"
+      ],
+      "pageCandidates": [
+        "BUY-P10",
+        "HND-P02",
+        "HND-P03"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "issuePickupProof",
+        "previewPickupHandover"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06CredentialRequiresVerifiedBuyerAndReadyState",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "SECURE_HANDOVER_AND_REPLAY_STOCK_7_0_7",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Issue-only не доказывает debit; reissue через issue с новым ключом; старый proof, replay и unique receipt.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Issue-only не доказывает debit; reissue через issue с новым ключом; старый proof, replay и unique receipt.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-PICK-04",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-PICK-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Two scans on separate JVMs and revoke×handover both orders → one physical posting",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "LOCK",
+        "IDEM"
+      ],
+      "pageCandidates": [
+        "ORG-P14",
+        "HND-P03",
+        "SAL-P07"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "getSellerOrderEvents",
+        "rmIamRevokeWarehouseStaff",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06PostgresConcurrentScansWithDifferentKeysFulfillOnlyOnce",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "ORDINARY_WAREHOUSE_STAFF_REVOKED",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Двухпоточный scan не равен two-JVM; добавить revoke-first и handover-first, account и permission variants.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Двухпоточный scan не равен two-JVM; добавить revoke-first и handover-first, account и permission variants.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-PICK-05",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-PICK-05",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Kill before/after consume/receipt/commit; restart retry → atomic rollback or durable receipt",
+      "normativeTags": [
+        "CRASH",
+        "TIME",
+        "PART",
+        "IDEM"
+      ],
+      "pageCandidates": [
+        "HND-P03",
+        "HND-P04",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr06bPgJVMKilledAfterCommitReplayHasNoSecondDebit",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Реальные Runtime.halt workers существуют; отдельно SQL fault при receipt/credential и run logs с кодами выхода.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Реальные Runtime.halt workers существуют; отдельно SQL fault при receipt/credential и run logs с кодами выхода.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-RET-01",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-RET-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Buyer requests RMA for issued quantity; concurrent excess/foreign → bounded accepted qty",
+      "normativeTags": [
+        "BOUND",
+        "CONC",
+        "TEN",
+        "PROP"
+      ],
+      "pageCandidates": [
+        "BUY-P08",
+        "BUY-P12",
+        "BUY-P13"
+      ],
+      "operationCandidates": [
+        "createBuyerReturn",
+        "listBuyerReturns",
+        "readBuyerOrderByQr",
+        "readBuyerReturn"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R0ConcurrentPartialClaimsCannotExceedFulfilledQuantity",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Capacity учитывает все незакрытые claims кроме REJECTED/CANCELLED_BY_BUYER; проверить состояния и independent sum.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Capacity учитывает все незакрытые claims кроме REJECTED/CANCELLED_BY_BUYER; проверить состояния и independent sum.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-RET-02",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-RET-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Seller approve/reject, scoped reception proof and retry; no early onHand",
+      "normativeTags": [
+        "RBAC",
+        "IDEM",
+        "IMM",
+        "XD"
+      ],
+      "pageCandidates": [
+        "RET-P03",
+        "RET-P04",
+        "BUY-P15",
+        "RET-P06"
+      ],
+      "operationCandidates": [
+        "approveReturn",
+        "issueReturnReceptionProof",
+        "listSellerReturns",
+        "readSellerReturn",
+        "receiveReturn",
+        "rejectReturn",
+        "startReturnReview"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R1ReviewApproveAndImmutableDecisionReplay",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "PHYSICAL_RETURN_AND_REPLAY_STOCK_8_0_8",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Review не равен physical reception; proof issue/consume, wrong warehouse, replay и no early stock.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Review не равен physical reception; proof issue/consume, wrong warehouse, replay и no early stock.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-RET-03",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-RET-03",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Inspect all dispositions then authorized post → sellable delta only RESTOCK",
+      "normativeTags": [
+        "INV",
+        "OWN",
+        "IMM",
+        "PROP"
+      ],
+      "pageCandidates": [
+        "RET-P07",
+        "RET-P08",
+        "INV-P03"
+      ],
+      "operationCandidates": [
+        "inspectReturn",
+        "listWarehouseReturns",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R2RestockPostsOneLinkedStockMovementOnlyAfterInspection",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "PHYSICAL_RETURN_AND_REPLAY_STOCK_8_0_8",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "QUARANTINE_RESTOCK_REPLAY_AND_STOCK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "QUARANTINE_DISPOSE_REPLAY_AND_STOCK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Связать RESTOCK movement по posting.movement_id; QUARANTINE отдельный ledger, WRITE_OFF без sellable credit.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Связать RESTOCK movement по posting.movement_id; QUARANTINE отдельный ledger, WRITE_OFF без sellable credit.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-RET-04",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-RET-04",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Concurrent quarantine resolution in both orders → one resolution/conserved qty",
+      "normativeTags": [
+        "CONC",
+        "LOCK",
+        "RBAC",
+        "INV"
+      ],
+      "pageCandidates": [
+        "RET-P09",
+        "RET-P10"
+      ],
+      "operationCandidates": [
+        "listWarehouseReturns",
+        "readWarehouseReturn",
+        "resolveReturnQuarantine",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04RestockFirst",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04DisposeFirst",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B01RestockDistinctKeys",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B02DisposeDistinctKeys",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B03RestockIdenticalReplay",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B04DisposeIdenticalReplay",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B05ChangedAction",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B06ChangedEvidence",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B07StaleVersionBeforeResolution",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B08ChangedVersionAfterResolution",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B09ResolutionInsertRollback",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B10TerminalEventInsertRollback",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B11ResolutionInsertSameKeyRetry",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04B12TerminalEventInsertSameKeyRetry",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C01RestockCrashBeforeCommit",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C02RestockCrashAfterCommit",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C03DisposeCrashBeforeCommit",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C04DisposeCrashAfterCommit",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C05TwoJvmIdenticalRestock",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C06TwoJvmRestockVsDispose",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C07SharedSkuRestockRestock",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C08SharedSkuDisposeDispose",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C09SharedSkuRestockDispose",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R25CoreRet04C10SharedSkuDisposeRestock",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "QUARANTINE_RESTOCK_REPLAY_AND_STOCK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "QUARANTINE_DISPOSE_REPLAY_AND_STOCK",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "E.6C/v3 56/56 PASS and target/full/global evidence on d14234a5282f1ec625606e8b2b414256894fdeee. E.7A adds independent BSR §14.3 original posting, fulfilled capacity, intake and terminal movement/event linkage plus zero invoices at return checkpoints; v4 exact-SHA qualification pending. A/B/AB distinct-grant variant, inactive workspace denial, full checkpoint/variant manifest and independent review remain open. SUPPORTING_PARTIAL intentional.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "E.6C/v3 56/56 PASS and target/full/global evidence on d14234a5282f1ec625606e8b2b414256894fdeee. E.7A adds independent BSR §14.3 original posting, fulfilled capacity, intake and terminal movement/event linkage plus zero invoices at return checkpoints; v4 exact-SHA qualification pending. A/B/AB distinct-grant variant, inactive workspace denial, full checkpoint/variant manifest and independent review remain open. SUPPORTING_PARTIAL intentional.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-RET-05",
+      "increment": "R1F",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-RET-05",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Duplicate reception/posting and crash before/after commit → one posting, order remains COMPLETED",
+      "normativeTags": [
+        "CRASH",
+        "IDEM",
+        "TIME",
+        "PART"
+      ],
+      "pageCandidates": [
+        "RET-P06",
+        "RET-P08",
+        "RET-P11",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "getSellerOrder",
+        "postReturn",
+        "readWarehouseReturn",
+        "receiveReturn",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrWarehouseHandoverQualificationTest",
+          "method": "qr07R2TwoIndependentJvmsCannotDoubleRestockOneReturn",
+          "sourcePath": "src/test/java/kz/rm/sales/QrWarehouseHandoverQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Two-JVM duplicate не заменяет crash; добавить reception duplicate и исходный COMPLETED hash.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Two-JVM duplicate не заменяет crash; добавить reception duplicate и исходный COMPLETED hash.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-05",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-05",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Verified buyer link propose/confirm→history; matching unverified email and missing one read grant deny",
+      "normativeTags": [
+        "TEN",
+        "PII",
+        "OWN",
+        "XD"
+      ],
+      "pageCandidates": [
+        "CRM-P14",
+        "BUY-P16",
+        "CRM-P12"
+      ],
+      "operationCandidates": [
+        "crmBuyerOrders",
+        "crmCurrentLink",
+        "crmOwnLinks",
+        "crmProposeLink",
+        "crmconfirmLink"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmBuyerLinkQualificationTest",
+          "method": "verifiedBuyerConfirmsOrderAndSellerSeesOnlyTenantOrders",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Проверить оба независимых CRM_READ/SALES_ORDER_READ и отсутствие infer-by-email; source test body не заменяет run.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Проверить оба независимых CRM_READ/SALES_ORDER_READ и отсутствие infer-by-email; source test body не заменяет run.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-CRM-06",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-CRM-06",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "Dispute/revoke/delete × buyer history in both orders; no new unauthorized reads",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "PII",
+        "IMM"
+      ],
+      "pageCandidates": [
+        "CRM-P15",
+        "CRM-P12",
+        "BUY-P16"
+      ],
+      "operationCandidates": [
+        "crmAdjudicateLink",
+        "crmBuyerOrders",
+        "crmLinkHistory",
+        "crmdisputeLink",
+        "crmrevokeLink"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CrmBuyerLinkQualificationTest",
+          "method": "disputeFreezesSalesVisibilityAndSellerCanOnlyCloseFailClosed",
+          "sourcePath": "src/test/java/kz/rm/crm/CrmBuyerLinkQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Последовательный dispute supporting; confirm × revoke не равен orderHistory × revoke; read linearization отдельно.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Последовательный dispute supporting; confirm × revoke не равен orderHistory × revoke; read linearization отдельно.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "BSR-TASK-01",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "BUS-TASK-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "CRM interaction/customer→create/assign/start/reschedule/complete task, read history; invalid target or suspended assignee denies",
+      "normativeTags": [
+        "INV",
+        "REAL",
+        "XD",
+        "AUD"
+      ],
+      "pageCandidates": [
+        "CRM-P09",
+        "TSK-P11",
+        "TSK-P04",
+        "TSK-P05",
+        "TSK-P09"
+      ],
+      "operationCandidates": [
+        "crmInteractionCreate",
+        "radarTaskComplete",
+        "radarTaskDueAt",
+        "radarTaskStart",
+        "taskNativeAssign",
+        "taskNativeCreate",
+        "taskNativeFollowupCreate",
+        "taskNativeHistory"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "TaskServiceQualificationTest",
+          "method": "t01ManagerCreatesAssignedTaskAndEmployeeCompletesHistory",
+          "sourcePath": "src/test/java/kz/rm/tasks/TaskServiceQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Full semantic variant and oracle review pending",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Full semantic variant and oracle review pending",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "BSR-TASK-02",
+      "increment": "R1C",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "BUS-TASK-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "CRM cancellation/target invalidation × task complete/assign; both orders; retry/restart canonical T00 snapshot",
+      "normativeTags": [
+        "CONC",
+        "RBAC",
+        "IDEM",
+        "PART"
+      ],
+      "pageCandidates": [
+        "CRM-P09",
+        "TSK-P05",
+        "TSK-P12"
+      ],
+      "operationCandidates": [
+        "crmInteractionCancel",
+        "radarTaskComplete",
+        "taskNativeAssign",
+        "taskNativeReconcile",
+        "taskNativeRecoveryAssign",
+        "taskNativeRecoveryRequeue",
+        "taskNativeRecoveryStop"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "TaskServiceQualificationTest",
+          "method": "t12EarlierTaskPermissionRevocationDeniesExecutionWithoutWrites",
+          "sourcePath": "src/test/java/kz/rm/tasks/TaskServiceQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Full semantic variant and oracle review pending",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Full semantic variant and oracle review pending",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "BSR-FILES-01",
+      "increment": "R1G",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": null,
+      "legacyVerdict": "NOT_IN_SERVICE_REPORT",
+      "normativeBehavior": "Upload staged object→scan→attach→read; foreign owner/private/quarantine denied before storage IO",
+      "normativeTags": [
+        "PII",
+        "TEN",
+        "DENY",
+        "REAL"
+      ],
+      "pageCandidates": [
+        "FIL-P03",
+        "CAT-P09",
+        "BUY-P01",
+        "CRM-P13"
+      ],
+      "operationCandidates": [
+        "addOrReplaceCatalogGalleryImage",
+        "attachCustomerFile",
+        "beginCatalogMedia",
+        "beginFileUploadIntent",
+        "completeNativeUpload",
+        "getStagedFile",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "rmBinaryDownloadAttachment"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CatalogPublicProductMediaQualificationTest",
+          "method": "qr02aApprovedDerivativeIsPublicPNGButOriginalStaysPrivate",
+          "sourcePath": "src/test/java/kz/rm/files/CatalogPublicProductMediaQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CatalogPublicProductMediaQualificationTest",
+          "method": "fasPublicHttpImageFollowsQrRotationAndMediaRevocation",
+          "sourcePath": "src/test/java/kz/rm/files/CatalogPublicProductMediaQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CatalogPublicProductMediaQualificationTest",
+          "method": "revokeDuringBinaryIoNeverEmitsPreviouslyAdmittedBytes",
+          "sourcePath": "src/test/java/kz/rm/files/CatalogPublicProductMediaQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [
+        {
+          "runId": 49069338146,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "historicalOpenRequirement": "REQUIRED_IF_EXPOSED разрешён как REQUIRED_FOR_MVP для public photos; private CRM attachments — regression в имеющемся scope.",
+      "review": "Reviewed approved derivative PNG test and actual MockMvc QR rotation/media revoke: original unattached, CLEAN/AVAILABLE derivative, public PNG bytes, old ref 404/no-store, restored same bytes, revoke and gallery removal. Binary I/O revoke race executed; RustFS workflow PASS.",
+      "remainingAcceptance": "Review staged upload/scan and denial before storage I/O across foreign/private/quarantine; connect actual browser gallery/upload if exposed. No external production URL claim.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "BSR-FX-01",
+      "increment": "R1G",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": null,
+      "legacyVerdict": "NOT_IN_SERVICE_REPORT",
+      "normativeBehavior": "Public KZT offer/checkout allowed; unsupported currency/disabled policy or historical invalid offer cannot bypass KZT gate",
+      "normativeTags": [
+        "BOUND",
+        "PROP",
+        "DENY",
+        "XD"
+      ],
+      "pageCandidates": [
+        "FX-P01",
+        "FX-P02",
+        "STO-P07",
+        "BUY-P03"
+      ],
+      "operationCandidates": [
+        "approveTenantStorefrontKzt",
+        "checkoutQr",
+        "getAllowedCurrencies",
+        "getCurrencyPolicy",
+        "getSellerOrder",
+        "readPublicOffer",
+        "setAllowedCurrency"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "CommerceCurrencyAdmissionQualificationTest",
+          "method": "curc03UsdPublishedLegacyOfferRejectedWithoutOrder",
+          "sourcePath": "src/test/java/kz/rm/organization/CommerceCurrencyAdmissionQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CommerceCurrencyAdmissionQualificationTest",
+          "method": "curc08LegacyForeignQrCardRejectedBeforeMediaExposure",
+          "sourcePath": "src/test/java/kz/rm/organization/CommerceCurrencyAdmissionQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "CommerceCurrencyAdmissionQualificationTest",
+          "method": "curc10PostgresThreeWayCheckoutPriceAndPolicyRaceIsAtomic",
+          "sourcePath": "src/test/java/kz/rm/organization/CommerceCurrencyAdmissionQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "MvpServiceCurrencyStartupQualificationTest",
+          "method": "mvpW2StrictServiceModeCannotStartWithPublicCurrencyAdmissionDisabled",
+          "sourcePath": "src/test/java/kz/rm/organization/MvpServiceCurrencyStartupQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [
+        {
+          "runId": 49069338131,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338254,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "historicalOpenRequirement": "G1 профиль обязан включать service-mode и currency admission; populated preflight, public media-before-currency deny.",
+      "review": "Reviewed legacy USD card deny before media and three-way checkout/price/policy race (independent revisions/order/price snapshots); strict service startup guard and USD checkout rejection executed.",
+      "remainingAcceptance": "Confirm current strict profile, populated admission and actual negative media/storage invocation; no AUTO activation or payment expansion.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "BSR-FIN-01",
+      "increment": "R1G",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": null,
+      "legacyVerdict": "NOT_IN_SERVICE_REPORT",
+      "normativeBehavior": "Fulfill and return order → no synthetic PAID/REFUNDED or money posting",
+      "normativeTags": [
+        "OWN",
+        "INV",
+        "DENY"
+      ],
+      "pageCandidates": [
+        "HND-P03",
+        "RET-P08",
+        "SAL-P02"
+      ],
+      "operationCandidates": [
+        "completePickupHandover",
+        "fulfillSellerOrder",
+        "getSellerOrder",
+        "postReturn",
+        "readSellerReturn"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrMvpServiceJourneyQualificationTest",
+          "method": "qrMvpJ1VerifiedListPriceToHandoverAndRestockPg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "QrMvpServiceJourneyQualificationTest",
+          "method": "qrMvpJ1NegotiatedPriceToHandoverAndQuarantinePg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "crm.fin_invoice уже есть, но negative finance oracle в handover/return ещё надо привязать; packaging test только supporting.",
+      "review": "Reviewed verified list price and negotiated QR journeys: both use independent JourneySqlEvidence.invoices before/after handover and return; RESTOCK/WRITE_OFF/QUARANTINE stock deltas and canonical SALES/INVENTORY proofs. This is negative financial oracle, not a Finance UI.",
+      "remainingAcceptance": "Review invoice oracle fields and no PAID/REFUNDED or money events across all relevant transitions incl. quarantine terminal resolution; no payment implementation in MVP.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-XD-01",
+      "increment": "R1H",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-XD-01",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "First tenant→staff→CRM/customer/task→SKU/offer→order→reserve→handover→history via service; include approved identity link",
+      "normativeTags": [
+        "REAL",
+        "XD",
+        "INV",
+        "OWN"
+      ],
+      "pageCandidates": [
+        "IAM-P06",
+        "ORG-P08",
+        "CRM-P02",
+        "TSK-P11",
+        "CAT-P03",
+        "STO-P05",
+        "SAL-P03",
+        "SAL-P04",
+        "PCK-P04",
+        "HND-P03"
+      ],
+      "operationCandidates": [
+        "acceptVersioned",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createCatalogItem",
+        "createSellerManualOrder",
+        "createTenantStorefrontOffer",
+        "crmBuyerOrders",
+        "crmCreatepersons",
+        "crmInteractionCreate",
+        "inviteVersioned",
+        "publishTenantStorefrontOffer",
+        "receiveInventoryStock",
+        "rmIamCreateTenant",
+        "taskNativeFollowupCreate"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "BusMvpServiceJourneyQualificationTest",
+          "method": "busMvpJ1OrganizationEmployeeCustomerTaskSkuOrderStockHistoryPg",
+          "sourcePath": "src/test/java/kz/rm/iam/BusMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "BUS использует new VerifiedActor, обычную TASK и email-first checkout; CRM buyer link, cancellation и signed chain не доказаны одним journey.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "BUS использует new VerifiedActor, обычную TASK и email-first checkout; CRM buyer link, cancellation и signed chain не доказаны одним journey.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-XD-02",
+      "increment": "R1H",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-XD-02",
+      "legacyVerdict": "SUPPORTING_PARTIAL",
+      "normativeBehavior": "QR list and negotiated paths separately→pickup→RMA, replay/crash variants",
+      "normativeTags": [
+        "REAL",
+        "XD",
+        "IDEM",
+        "PART"
+      ],
+      "pageCandidates": [
+        "BUY-P01",
+        "BUY-P03",
+        "BUY-P05",
+        "PCK-P04",
+        "HND-P03",
+        "BUY-P12",
+        "RET-P06",
+        "RET-P07",
+        "RET-P08"
+      ],
+      "operationCandidates": [
+        "checkoutAcceptedQuote",
+        "checkoutQr",
+        "completePickupHandover",
+        "confirmSellerOrder",
+        "createBuyerReturn",
+        "inspectReturn",
+        "issuePickupProof",
+        "markPickingReady",
+        "postReturn",
+        "readPublicOffer",
+        "receiveReturn",
+        "submitProposal"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "QrMvpServiceJourneyQualificationTest",
+          "method": "qrMvpJ1VerifiedListPriceToHandoverAndRestockPg",
+          "sourcePath": "src/test/java/kz/rm/sales/QrMvpServiceJourneyQualificationTest.java",
+          "fromLegacy": true,
+          "supplemental": false,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [
+        {
+          "marker": "REACT_BUYER_CHECKOUT",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "PHYSICAL_PICKING_STOCK_10_3_7",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "SECURE_HANDOVER_AND_REPLAY_STOCK_7_0_7",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "marker": "PHYSICAL_RETURN_AND_REPLAY_STOCK_8_0_8",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Два маршрута существуют, decoder stub; tenant/email/warehouse setup через SQL/repos; нет WRITE_OFF полного J1.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Два маршрута существуют, decoder stub; tenant/email/warehouse setup через SQL/repos; нет WRITE_OFF полного J1.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-XD-03",
+      "increment": "R1H",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-XD-03",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "A/B/AB actor tries foreign customer/offer/order/stock/QR/media using UUIDs and list filters",
+      "normativeTags": [
+        "TEN",
+        "ESC",
+        "PII",
+        "RBAC"
+      ],
+      "pageCandidates": [
+        "CRM-P04",
+        "INV-P02",
+        "SAL-P02",
+        "BUY-P08",
+        "CRM-P13",
+        "STO-P06"
+      ],
+      "operationCandidates": [
+        "crmCustomerGet",
+        "getInventoryStockPosition",
+        "getSellerOrder",
+        "readBuyerOrderByQr",
+        "readNativeCustomerAttachment",
+        "readPublicImage",
+        "readTenantStorefrontOffer"
+      ],
+      "pgEvidence": [
+        {
+          "suite": "UserRoleMatrixR31QualificationTest",
+          "method": "urR31DualTenantMemberHasDifferentPermissionsAndRevocationIsLocal",
+          "sourcePath": "src/test/java/kz/rm/iam/UserRoleMatrixR31QualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        },
+        {
+          "suite": "FilesR10bQualificationTest",
+          "method": "tcrud03BinaryReadDoesNotWriteAnyBytesForWrongOwnerOrMissingPiiPermission",
+          "sourcePath": "src/test/java/kz/rm/files/FilesR10bQualificationTest.java",
+          "fromLegacy": false,
+          "supplemental": true,
+          "execution": "PASS",
+          "artifactId": 16657937795,
+          "semanticStatus": "SUPPORTING_ONLY"
+        }
+      ],
+      "browserMarkers": [],
+      "workflowEvidence": [],
+      "historicalOpenRequirement": "Старая привязка к negotiated happy path неверна; собрать A/B/AB по всем owner reads/list/count/history/bytes.",
+      "review": "Actual source-mapped PostgreSQL execution verified; complete method/body and normative variant review pending.",
+      "remainingAcceptance": "Старая привязка к negotiated happy path неверна; собрать A/B/AB по всем owner reads/list/count/history/bytes.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-XD-04",
+      "increment": "R1H",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-XD-04",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Populated old schema→Liquibase→restart→read and replay historical orders/link/receipt/stock",
+      "normativeTags": [
+        "MIG",
+        "CRASH",
+        "IMM",
+        "INV"
+      ],
+      "pageCandidates": [
+        "SAL-P07",
+        "INV-P06",
+        "INV-P09",
+        "CRM-P17"
+      ],
+      "operationCandidates": [
+        "crmLinkHistory",
+        "getInventoryReceipt",
+        "getInventoryTransfer",
+        "getSellerOrder",
+        "getSellerOrderEvents",
+        "searchInventoryStockMovements"
+      ],
+      "pgEvidence": [],
+      "browserMarkers": [],
+      "workflowEvidence": [
+        {
+          "runId": 49069338136,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338134,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338130,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338156,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338135,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338146,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "historicalOpenRequirement": "Старая привязка к oversell не относится к upgrade; использовать populated workflows, baseline schema/fixtures, restore и hash исторических rows.",
+      "review": "Actual historical PostgreSQL populated workflows for CRM, SALES, INVENTORY, Tasks, Intelligence and real RustFS all PASS. TASK 42+58 plus sealed digest/restore passed.",
+      "remainingAcceptance": "Reconcile historical orders/link/receipt/stock before-after hashes and restart/replay across exact supported baselines.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    },
+    {
+      "id": "CORE-XD-05",
+      "increment": "R1H",
+      "scope": "REQUIRED_FOR_MVP",
+      "legacyId": "CORE-XD-05",
+      "legacyVerdict": "GAP",
+      "normativeBehavior": "Frozen candidate SHA → mandatory H2/PG/security/infra jobs and per-ID evidence → no unexpected skip",
+      "normativeTags": [
+        "OBS",
+        "REAL",
+        "INV"
+      ],
+      "pageCandidates": [],
+      "operationCandidates": [],
+      "pgEvidence": [],
+      "browserMarkers": [
+        {
+          "marker": "IAM_SHELL_CONTEXT_PRESERVED",
+          "runId": 49069338151,
+          "jobId": 150939026891,
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "workflowEvidence": [
+        {
+          "runId": 49069338302,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338227,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338194,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        },
+        {
+          "runId": 49069338151,
+          "conclusion": "success",
+          "meaning": "SUPPORTING_ONLY"
+        }
+      ],
+      "historicalOpenRequirement": "Старая привязка к seller suspend × checkout неверна; gate является workflow+verifier+artifact set, не одним JUnit методом.",
+      "review": "Exact-SHA manifest PASS workflow/QA01B/development/management, evidenceErrors=[], 26/26 push; 1737 canonical executions incl. 40 skips, global 691 REVIEW_REQUIRED.",
+      "remainingAcceptance": "Unexpected skip review and per-ID business evidence acceptance; business/consolidated/production remain HOLD.",
+      "executionEvidence": "PRESENT",
+      "semanticAcceptance": "HOLD",
+      "productionAdmission": "HOLD"
+    }
+  ]
+}
