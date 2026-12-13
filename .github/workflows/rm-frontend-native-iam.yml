@@ -8,6 +8,8 @@ on:
       - 'pom.xml'
       - 'src/main/**'
       - 'src/test/java/kz/rm/iam/FrontendIamBrowserSeed.java'
+      - '.github/scripts/verify_rm_qa_01b.py'
+      - '.github/scripts/test_verify_rm_qa_01b.py'
   workflow_dispatch:
 permissions:
   contents: read

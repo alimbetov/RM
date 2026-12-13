@@ -143,10 +143,12 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                         "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership",
                         "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore",
                         "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks",
+                        "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources",
+                        "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg",
                     ]
                     suite_cases={"TaskServiceQualificationTest":names}
                     if artifact_name.startswith("rm-task-h2-"):
-                        skipped={("TaskServiceQualificationTest",n) for n in names if n.startswith(("t04","t05","t08","t14","t15","t21","t27","t28","t35","t36","t38","t42","t46","t47","t48","t51","t52","t53","xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore"))}
+                        skipped={("TaskServiceQualificationTest",n) for n in names if n.startswith(("t04","t05","t08","t14","t15","t21","t27","t28","t35","t36","t38","t42","t46","t47","t48","t51","t52","t53","xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore","bsrTask02RealCancellationAndFollowupBothCommitOrdersPg"))}
                 if artifact == "kms-postgres-surefire":
                     suite_cases = {
                         "CommercialCoreE2EQualificationTest": [
@@ -669,8 +671,12 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                          if c.find("skipped") is not None}
             with self.subTest(artifact=prefix):
                 try:
-                    self.assertEqual(len(names), 58)
-                    self.assertEqual(len(skips), 19 if prefix == "rm-task-h2-" else 0)
+                    self.assertEqual(len(names), 60)
+                    self.assertEqual(len(skips), 20 if prefix == "rm-task-h2-" else 0)
+                    self.assertIn("bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources", names)
+                    self.assertIn("bsrTask02RealCancellationAndFollowupBothCommitOrdersPg", names)
+                    self.assertNotIn((suite, "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources"), skips)
+                    self.assertEqual((suite, "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg") in skips, prefix == "rm-task-h2-")
                     self.assertIn("oidcReconciliationAndQueueDoNotExposeOtherManagersTasks", names)
                     self.assertNotIn((suite, "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks"), skips)
                     # Preserve the count but substitute a fake successful case.
@@ -685,8 +691,27 @@ class QualificationEvidenceVerifierTest(unittest.TestCase):
                     self.assertEqual(self.verify_fixture(), 1)
                     self.assertTrue(any("TASK exact method mismatch" in e and "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks" in e and e.startswith(prefix)
                                         for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
+                    # The new portable signed-CRM case cannot be replaced by an unrelated pass.
+                    altered = ["unrelatedReplacement" if n == "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources" else n for n in names]
+                    self.artifact_bytes[artifact_id] = self.make_zip({suite: altered}, skips)
+                    self.assertEqual(self.verify_fixture(), 1)
+                    self.assertTrue(any("TASK exact method mismatch" in e and "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources" in e and e.startswith(prefix)
+                                        for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
                     if prefix == "rm-task-h2-":
+                        # The new PG-only case cannot be replaced by skipping the portable one.
+                        swapped_new = (skips - {(suite, "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg")}) | {(suite, "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources")}
+                        self.artifact_bytes[artifact_id] = self.make_zip({suite: names}, swapped_new)
+                        self.assertEqual(self.verify_fixture(), 1)
+                        self.assertTrue(any("TASK exact skip mismatch" in e and "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg" in e and e.startswith(prefix)
+                                            for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
                         # Same counts, wrong skip identities: a portable case must not disappear.
+                    else:
+                        # A new mandatory PostgreSQL interleaving must not be silently skipped.
+                        self.artifact_bytes[artifact_id] = self.make_zip({suite: names}, {(suite, "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg")})
+                        self.assertEqual(self.verify_fixture(), 1)
+                        self.assertTrue(any("TASK exact" in e and e.startswith(prefix)
+                                            for e in json.loads(self.manifest_path.read_text())["evidenceErrors"]))
+                    if prefix == "rm-task-h2-":
                         swapped = (skips - {(suite, "xdPostgresqlUnavailableRecoverySerializesWithMembershipAndGlobalRestore")}) | {
                             (suite, "xdGlobalSuspensionAllowsRecoveryWithoutChangingMembership")}
                         self.artifact_bytes[artifact_id] = self.make_zip({suite: names}, swapped)

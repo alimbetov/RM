@@ -243,7 +243,7 @@
     },
     {
       "path": ".github/workflows/rm-frontend-native-iam.yml",
-      "reviewedBlob": "524fd01dea8cf94b2ccb38bcae72c979071b45bf",
+      "reviewedBlob": "2057a50da7b63b3125ae14751198a71510ce320e",
       "domainHint": "FRONTEND_IAM",
       "mandatoryRelease": false,
       "directReview": [
@@ -262,11 +262,13 @@
         "MANUAL_ORDER_RECEIPT_RESERVATION_RELEASE",
         "E2E_SYNTAX_PREFLIGHT_AND_STAGE_DIAGNOSTICS",
         "INDEPENDENT_COMMERCE_CONCURRENCY_AND_RETURN_SUITE",
-        "NEGATIVE_MULTI_LINE_STAFF_REVOCATION_QUARANTINE_SELECTED_PG"
+        "NEGATIVE_MULTI_LINE_STAFF_REVOCATION_QUARANTINE_SELECTED_PG",
+        "R1BC_RQ4_BROWSER_REQUALIFY_ON_QA_ADMISSION_VERIFIER_CHANGE"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "662826eddc5890f227ee4ddba8c645e785fa7b35"
+      "previousReviewedBlob": "662826eddc5890f227ee4ddba8c645e785fa7b35",
+      "preR1bcRq4ReviewedBlob": "524fd01dea8cf94b2ccb38bcae72c979071b45bf"
     },
     {
       "path": ".github/workflows/rm-fx-r0-mock-qualification.yml",

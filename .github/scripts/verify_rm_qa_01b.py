@@ -134,6 +134,8 @@ TASK_METHODS = frozenset({
     "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
     "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
     "oidcReconciliationAndQueueDoNotExposeOtherManagersTasks",
+    "bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources",
+    "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg",
 })
 TASK_PG_ONLY = frozenset({
     "t04PostgresqlConcurrentStartAllowsExactlyOneTransition",
@@ -155,6 +157,7 @@ TASK_PG_ONLY = frozenset({
     "t51PostgresqlExactlyTenThousandTasksCaptureAndPageWithoutLoss",
     "t52PostgresqlCrmStatusRaceSerializesWithSnapshotCapture",
     "t53PostgresqlManagerRevocationRacesWithSnapshotCapture",
+    "bsrTask02RealCancellationAndFollowupBothCommitOrdersPg",
 })
 
 
