@@ -628,6 +628,10 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
         if(!v||v.revision!==(same?revision:revision+1)||v.unitCode!==unitCode||v.taxBasis!==taxBasis||same&&v.id!==old?.id)throw new IamFailure('unknown-outcome');return v;
       });
     },
+    async reprintOfferQr(t:string,id:string):Promise<OfferQr>{
+      const v=qrRow(await json(await request(domainPath(t,'storefront/offers',id)+'/qr','GET',200)),id);
+      if(!v||v.state!=='ACTIVE')throw new IamFailure('invalid-response');return v;
+    },
     async offerQrStatus(t:string,id:string):Promise<OfferQr|null>{
       const rows=parsedList(await json(await request(domainPath(t,'storefront/offers',id)+'/qr/status','GET',200)),x=>qrRow(x,id),x=>x.publicRef);
       if(rows.length>1)throw new IamFailure('invalid-response');return rows[0]??null;

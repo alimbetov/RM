@@ -227,6 +227,27 @@ test('real packaged HTTPS owner and employee enrollment, RBAC, scope and logout'
     console.log('RM_COMMERCE_STAGE PUBLIC_HTML');
     // Anonymous context: no owner cookies, same trusted CA, old generation must fail.
     const activeHtml=await qr.getByRole('link',{name:'Открыть публичную HTML-карточку'}).getAttribute('href');
+    // Reprint must reuse the currently active generation, not issue a new alias.
+    const liveQrBefore=await link.getAttribute('href');
+    await button(qr,'Подготовить печатный QR').click();
+    const print=qr.getByRole('region',{name:'Печатный QR квалификации'});
+    await expect(print).toBeVisible();
+    await expect(print.getByRole('img',{name:'QR-код публичной тестовой карточки'})).toBeVisible();
+    await expect(print).toContainText(new URL(activeHtml,owner.url()).href);
+    const download=print.getByRole('link',{name:'Скачать печатный SVG'});
+    const svg=await download.evaluate(async a=>await (await fetch(a.href)).text());
+    expect(svg).toContain('QUALIFICATION ONLY');expect(svg).toContain('shape-rendering="crispEdges"');expect(svg).not.toContain('<script');
+    expect(await link.getAttribute('href')).toBe(liveQrBefore);
+    console.log('RM_COMMERCE_ACCEPTED STOREFRONT_PRINTABLE_QR_REPRINT');
+    const shell=owner.getByRole('navigation',{name:'Разделы приложения'});
+    const shellHash=new URL(owner.url()).hash;
+    await button(shell,'Перейти: Роли и полномочия').click();
+    await expect(owner.getByRole('region',{name:'Роли и эффективный доступ'})).toBeFocused();
+    await button(shell,'Перейти: Рабочие модули').click();
+    await expect(owner.locator('#rm-business-workspace')).toBeFocused();
+    expect(new URL(owner.url()).hash).toBe(shellHash);
+    await expect(qr).toContainText('ACTIVE · поколение 2');
+    console.log('RM_COMMERCE_ACCEPTED IAM_SHELL_CONTEXT_PRESERVED');
     const anonymous=await browser.newContext({ignoreHTTPSErrors:false});
     try{
       const visitor=await anonymous.newPage();

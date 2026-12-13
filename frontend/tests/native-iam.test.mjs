@@ -462,3 +462,24 @@ test('commercial context typed absence is distinct from generic 404 and CAS pres
  assert.deepEqual(await client.confirmCommercialContext(id,offer,context,'PCS','NONE'),context);
  assert.equal(JSON.parse(calls[6].init.body).expectedContextRevision,1);
 });
+
+test('QR reprint is read-only and rejects revoked or mismatched references',async()=>{
+ const q={offerId:org,publicRef:'a'.repeat(32),generation:2,state:'ACTIVE',rowVersion:0,issuedAt:taskFixture.dueAt};
+ const {client,calls}=fixture([json(q),json({...q,state:'REVOKED'}),json({...q,offerId:id})]);
+ assert.deepEqual(await client.reprintOfferQr(id,org),q);assert.equal(calls[0].init.method,'GET');assert.equal(calls[0].path,'/rm/api/v1/tenants/'+id+'/storefront/offers/'+org+'/qr');
+ await assert.rejects(client.reprintOfferQr(id,org),{kind:'invalid-response'});await assert.rejects(client.reprintOfferQr(id,org),{kind:'invalid-response'});
+});
+test('printable QR encodes canonical qualification URL with independent standard matrix and quiet zone',async()=>{
+ const {printableOfferQr,qualificationOfferUrl}=await import('../src/printableQr.ts');
+ const {createHash}=await import('node:crypto');
+ const ref='A'.repeat(32),location=new URL('https://localhost:8443/rm/app/#iam-qualification');
+ const q=printableOfferQr(location,ref);
+ assert.equal(q.url,'https://localhost:8443/rm/app/#public-offer/'+ref);
+ assert.equal(q.count,37);assert.equal(q.size,45);assert.equal(q.bits.length,37*37);
+ // Independently generated Python qrcode, byte mode, ECC M, masks 0..7.
+ const expected=['96bf9d0b46e8a9e1cea84a216efb646021ae50658ec4e7c1facce1ab8ce1193a','b0d7268d6218db220cfc43c56ef404eeb6f25b4af0ca795a3227bf494ba8d644','c71e27b111df13d11854b091a33046b5351900db223067cb446767ff2b5026df','ba186cf32aca75d7d0269720bdbaa7872cfba9453fc469e73d7805b631c9779a','256673a05c3b227bd1481f4d27a64029eae3849023303935172f372f1b2f54ff','9e3e6c48f376c29340d4ef2948aa31e993ed72f82f53d8da47982c152819b881','18d96906d586ebac819313547e9520a2cb43beb483e361df86bc7513f715339e','4756285ec252febbd4a1f69d1e97064ebf8d16bcfde593b486f7707e0bc5232a'];
+ assert.ok(expected.includes(createHash('sha256').update(q.bits).digest('hex')));
+ assert.match(q.svg,/QUALIFICATION ONLY/);assert.match(q.svg,/viewBox="0 0 45 50"/);assert.ok(!q.svg.includes('<script'));
+ for(const bad of ['http://localhost/rm/app/#iam-qualification','https://rm.example.test/rm/app/#iam-qualification','https://localhost/rm/app/#other','https://user@localhost/rm/app/#iam-qualification'])assert.throws(()=>qualificationOfferUrl(new URL(bad),ref));
+ assert.throws(()=>qualificationOfferUrl(location,'../bad'));
+});

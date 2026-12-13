@@ -1,0 +1,9 @@
+# R11.5 — IAM navigation and printable qualification QR
+
+Parent e0e76fc87eb256378fb0dc646bdfd17c2f22c0df: 26 push workflows observed, all uncompleted at initial read. Previous 8d388ec historical frontend 106/106, 16 commerce markers, independent PG 90/90 and canonical PG 1737; no transfer of acceptance.
+
+UX-R3.4 candidate: responsive application shell with in-page keyboard/focus navigation for session, registration, enterprises, invitations, staff, access, warehouse scope, business modules and creation. No hash change, no session reset, no new API or role grant. Existing backend authorization retained. E2E verifies focus and unchanged selected module/ref after navigation. This does not claim full 223-page visual or 59 BSR acceptance.
+
+STO-R7.2 candidate: read-only canonical GET /storefront/offers/{id}/qr reprint with fresh catalog/store/offer and active reference checks, matching version/generation/ref, no QR reissue. Local printable SVG using byte-for-byte MIT QR encoder pinned to 83b7e8fe3fddd3b0368dbafd6ce56995bd25e3c8; source and license blobs verified against upstream. Four-module quiet zone, ECC M, independent byte-mode matrix fixture generated using Python qrcode for all eight masks. No network QR service or new npm package. Explicit QUALIFICATION ONLY watermark; encode exactly existing loopback HTTPS public HTML route, no secrets. No externally usable customer QR or production host invented. Public URL and release gate remain HOLD. Browser candidate checks active alias stability, SVG and navigation; physical scan and deployed public address remain open.
+
+Expected fixture target 111/111 (109+2), commerce markers 20/20 (18+2). Source implementation only until fresh exact-SHA execution. FAS106 and feature freeze unchanged. TASK historical dependency preflight remains infrastructure RQ if reproduced. No backend changes.

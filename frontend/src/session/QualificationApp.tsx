@@ -80,10 +80,34 @@ export function QualificationApp() {
     return ()=>window.clearTimeout(timer);
   },[session,state.share]);
   const known=state.phase==='ready'||state.phase==='selected';
+  const sections=[
+    {id:'rm-session',label:'Сессия',visible:true},
+    {id:'rm-identity',label:'Регистрация и восстановление',visible:state.phase==='anonymous'&&!state.creationPending},
+    {id:'rm-enterprises',label:'Предприятия',visible:known},
+    {id:'rm-invitations',label:'Приглашения',visible:known&&!state.creationPending},
+    {id:'rm-members',label:'Сотрудники',visible:!!state.selected&&!state.creationPending},
+    {id:'rm-access',label:'Роли и полномочия',visible:!!state.selected&&!state.creationPending},
+    {id:'rm-warehouse-scopes',label:'Складские назначения',visible:!!state.selected&&!state.creationPending},
+    {id:'rm-business-workspace',label:'Рабочие модули',visible:!!state.selected&&!state.busy&&!state.creationPending},
+    {id:'rm-enterprise-create',label:'Создание предприятия',visible:known&&!state.creationPending}
+  ];
+  function jumpTo(id:string){
+    const target=document.getElementById(id);
+    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:'auto'});}
+  }
   if(!enabled)return <main><h1>Контекст очищен</h1><p>Для перехода в другой режим перезагрузите страницу. Если выход не был выполнен, серверная сессия может сохраняться.</p></main>;
   return <main className="iam-qualification rm-enterprise" data-testid="iam-qualification">
     <header><p className="eyebrow">RM / ENTERPRISE WORKSPACE / HTTPS QUALIFICATION</p><h1>Рабочее пространство предприятия</h1><p className="notice">Только локальный квалификационный контур. Реальные запросы IAM, CRM, Tasks, Catalog, Storefront, Inventory, Sales и Returns. Production release закрыт.</p></header>
-    <section className="rm-panel" aria-label="Состояние сессии">
+    <div className="rm-shell">
+    <aside className="rm-shell-navigation" aria-label="Навигация IAM и предприятия">
+      <p className="eyebrow">RM · WORKSPACE</p>
+      <strong>{state.selected?.displayName??'Выберите предприятие'}</strong>
+      <p className="rm-muted">{state.selected?.membershipRole??(known?'Сессия подтверждена':'Сессия не подтверждена')}</p>
+      <nav aria-label="Разделы приложения">{sections.filter(s=>s.visible).map(s=><button key={s.id} type="button" disabled={state.busy} aria-controls={s.id} onClick={()=>jumpTo(s.id)}>Перейти: {s.label}</button>)}</nav>
+      <p className="rm-muted">Навигация не предоставляет прав. Доступ проверяется backend.</p>
+    </aside>
+    <div className="rm-shell-content">
+    <section id="rm-session" tabIndex={-1} className="rm-panel" aria-label="Состояние сессии">
       <p role="status" data-testid="session-phase">{state.phase}</p>
       {state.failure&&<p role="alert">{messages[state.failure]}</p>}
       <div className="rm-actions"><button disabled={state.busy} onClick={()=>void session.refresh()}>Проверить сессию</button><button disabled={state.busy} onClick={()=>void session.logout()}>Выйти</button></div>
@@ -94,7 +118,7 @@ export function QualificationApp() {
       <label className="rm-field">Пароль<input name="password" type="password" autoComplete="current-password" required maxLength={256} disabled={state.busy}/></label>
       <button type="submit" disabled={state.busy}>Войти</button>
     </form>}
-    {state.phase==='anonymous'&&!state.creationPending&&<section className="rm-panel" aria-label="Регистрация и восстановление">
+    {state.phase==='anonymous'&&!state.creationPending&&<section id="rm-identity" tabIndex={-1} className="rm-panel" aria-label="Регистрация и восстановление">
       <h2>Регистрация и восстановление доступа</h2>
       {state.identityResult&&<p role="status" data-testid="identity-result">{state.identityResult==='request-accepted'?'Запрос принят. Если он допустим, инструкции будут направлены на указанный адрес.':state.identityResult==='registration-confirmed'?'Регистрация подтверждена. Выполните вход отдельно.':'Пароль изменён. Выполните вход отдельно с новым паролем.'}</p>}
       <p>Используйте challenge ID и proof из квалификационного канала доставки. Не вставляйте секреты в URL. Повторная отправка не выполняется автоматически.</p>
@@ -112,13 +136,13 @@ export function QualificationApp() {
         <button type="submit" disabled={state.busy}>{item.button}</button>
       </form>)}
     </section>}
-    {known&&<section className="rm-panel" aria-label="Доступные предприятия">
+    {known&&<section id="rm-enterprises" tabIndex={-1} className="rm-panel" aria-label="Доступные предприятия">
       <h2>Доступные предприятия</h2><p>Список получен от backend. Членство не означает допуск всех бизнес-операций.</p>
       {!state.tenants.length&&<p>Нет доступных предприятий. Можно запросить создание первого предприятия.</p>}
       <div className="iam-tenants">{state.tenants.map(t=><button key={t.tenantId} type="button" data-testid="tenant-choice" disabled={state.busy||state.creationPending} aria-pressed={state.selected?.tenantId===t.tenantId} onClick={()=>void session.select(t.tenantId)}><strong>{t.displayName}</strong><small>{t.membershipRole}</small></button>)}</div>
       {state.selected&&<div className="rm-panel" data-testid="selected-tenant"><h3>Выбранное предприятие</h3><strong>{state.selected.displayName}</strong><p>Контекст подтверждён последним ответом сервера. Не является разрешением для последующих запросов.</p></div>}
     </section>}
-    {known&&!state.creationPending&&<section className="rm-panel" data-view-id="IAM-P11" aria-label="Входящие приглашения">
+    {known&&!state.creationPending&&<section id="rm-invitations" tabIndex={-1} className="rm-panel" data-view-id="IAM-P11" aria-label="Входящие приглашения">
       <h2>Входящие приглашения</h2>
       <form aria-label="Код для приглашения" onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);void session.issueShareCode(String(d.get('tenantId')??'').trim());f.reset();}}>
         <label className="rm-field">UUID предприятия от владельца<input name="tenantId" required maxLength={36} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" autoComplete="off"/></label>
@@ -132,7 +156,7 @@ export function QualificationApp() {
       {state.admin.inbox&&state.admin.inbox.length===0&&<p>Нет ожидающих приглашений.</p>}
       {state.admin.inbox?.map(i=><div className="rm-panel" key={i.invitationId}><p>Предприятие: {i.tenantId}</p><p>Действует до: {i.expiresAt}</p><button disabled={state.busy} onClick={()=>void session.acceptInvitation(i.invitationId)}>Принять приглашение</button></div>)}
     </section>}
-    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Администрирование предприятия">
+    {state.selected&&!state.creationPending&&<section id="rm-members" tabIndex={-1} className="rm-panel" aria-label="Администрирование предприятия">
       <h2>Сотрудники: {state.selected.displayName}</h2>
       <p>UUID предприятия для передачи сотруднику: {state.selected.tenantId}</p>
       <form aria-label="Приглашение по коду сотрудника" onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);void session.redeemShareCode(String(d.get('token')??'').trim());f.reset();}}>
@@ -156,7 +180,7 @@ export function QualificationApp() {
         </>}
       </section>
     </section>}
-    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Роли и эффективный доступ">
+    {state.selected&&!state.creationPending&&<section id="rm-access" tabIndex={-1} className="rm-panel" aria-label="Роли и эффективный доступ">
       <h2>Роли и полномочия</h2>
       <button disabled={state.busy} onClick={()=>void session.loadRbac()}>Загрузить полномочия</button>
       {state.rbac?.my&&<section data-view-id="ORG-P12" aria-label="Мой эффективный доступ">
@@ -193,7 +217,7 @@ export function QualificationApp() {
         </section>
       </>}
     </section>}
-    {state.selected&&!state.creationPending&&<section className="rm-panel" aria-label="Складские назначения" data-view-id="ORG-P14">
+    {state.selected&&!state.creationPending&&<section id="rm-warehouse-scopes" tabIndex={-1} className="rm-panel" aria-label="Складские назначения" data-view-id="ORG-P14">
       <h2>Складская область ответственности</h2>
       <p>Для списка складов требуется ORGANIZATION_LOCATION_READ, для управления назначениями — TENANT_RBAC_MANAGE. При необходимости владелец назначает себе рабочую роль. Scope не заменяет операционные полномочия.</p>
       <button onClick={()=>void session.loadWarehouse()}>Загрузить склады и сотрудников</button>
@@ -212,9 +236,9 @@ export function QualificationApp() {
         {state.warehouse.warehouseId&&state.warehouse.userId&&<div className="rm-actions"><button disabled={!state.warehouse.locations.items.some(w=>w.id===state.warehouse?.warehouseId&&w.status==='ACTIVE')||!state.warehouse.members.items.some(m=>m.userId===state.warehouse?.userId&&m.status==='ACTIVE')} onClick={()=>void session.changeWarehouse(true)}>Назначить склад</button><button onClick={()=>void session.changeWarehouse(false)}>Отозвать назначение</button></div>}
       </>}
     </section>}
-    <BusinessPanel session={session} state={state}/>
+    {state.selected&&!state.busy&&!state.creationPending&&<div id="rm-business-workspace" tabIndex={-1}><BusinessPanel session={session} state={state}/></div>}
     {state.creationPending&&<section className="rm-panel" role="alert" data-testid="enterprise-pending"><h2>Результат создания требует проверки</h2><p>Проверьте сессию и список предприятий. Отсутствие предприятия в списке не доказывает отмену операции. Повторное создание и выбор заблокированы в текущем контуре; не создавайте новый запрос после выхода или перезагрузки, пока результат не выяснен.</p></section>}
-    {known&&!state.creationPending&&<form className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
+    {known&&!state.creationPending&&<form id="rm-enterprise-create" tabIndex={-1} className="rm-panel" aria-label="Создание предприятия" data-view-id="IAM-P06" onSubmit={createEnterprise}>
       <h2>{state.tenants.length?'Создать дополнительное предприятие':'Создать первое предприятие'}</h2>
       <p>Сервер проверяет подтверждение email и допустимость создания. Создание не выбирает предприятие автоматически.</p>
       <label className="rm-field">Юридическое название<input name="legalName" required maxLength={300} disabled={state.busy}/></label>
@@ -222,6 +246,7 @@ export function QualificationApp() {
       <label className="rm-field">Код страны (ISO alpha-2)<input name="countryCode" defaultValue="KZ" required pattern="[A-Za-z]{2}" maxLength={2} disabled={state.busy}/></label>
       <button type="submit" disabled={state.busy}>Создать предприятие</button>
     </form>}
-    <footer>IAM / ORG · R5D candidate · RU · production HOLD</footer>
+    </div></div>
+    <footer>IAM / ORG · R11.5 candidate · RU · production HOLD</footer>
   </main>;
 }
