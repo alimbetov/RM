@@ -629,9 +629,9 @@ class CommercialCoreE2EQualificationTest {
             var c=setup();
             var item=product(c);
             stock.receive(c.staff(),c.tenant(),c.warehouse(),item.id(),
-                    "stocktake-seed-"+UUID.randomUUID(),BigDecimal.ONE);
+                    "r1d-receipt-"+UUID.randomUUID(),BigDecimal.ONE);
             stock.writeOff(c.staff(),c.tenant(),c.warehouse(),item.id(),
-                    "stocktake-zero-"+UUID.randomUUID(),BigDecimal.ONE,InventoryMovementService.WriteOffCause.OTHER);
+                    "r1d-writeoff-"+UUID.randomUUID(),BigDecimal.ONE,InventoryMovementService.WriteOffCause.OTHER);
             var before=jdbc.queryForList("""
                     SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?
                     """,c.tenant(),c.warehouse(),item.id());
