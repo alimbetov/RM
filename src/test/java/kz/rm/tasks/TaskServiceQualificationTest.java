@@ -22,6 +22,8 @@ class TaskServiceQualificationTest {
     @Autowired TaskService tasks;
     @Autowired ReportingHierarchyService hierarchy;
     @Autowired TaskCrmFollowupService followups;
+    @Autowired kz.rm.crm.AuthenticatedCrmCommands bsrCustomers;
+    @Autowired kz.rm.crm.CrmInteractionService bsrInteractions;
     @Autowired TaskCrmReconciliationService reconciliation;
     @Autowired TaskReconciliationSnapshotService snapshots;
     @Autowired UserAccountRepository users;
@@ -2535,5 +2537,132 @@ class TaskServiceQualificationTest {
         assertThat(tasks.managerQueue(outsider,t.id(),10,null).items()).isEmpty();
         assertThat(tasks.managerQueue(t.manager(),t.id(),10,null).items()).extracting(TaskService.Task::id)
             .containsExactly(queued.id());
+    }
+
+    // BSR-FINAL R1C: use real CRM commands and validated signed actors.
+    // Retain the older SQL-fixture tests as independent service/lock regression.
+    private record BsrCrmSource(Tenant tenant,VerifiedActor writer,VerifiedActor manager,
+                                VerifiedActor staff,UUID interaction) {}
+
+    private BsrCrmSource bsrRealCrmSource(JourneySignedActorFixture issuer) {
+        var t=tenant();
+        var writer=issuer.resolve(jdbc,users,t.owner().userId());
+        var manager=issuer.resolve(jdbc,users,t.manager().userId());
+        var staff=issuer.resolve(jdbc,users,t.staff().userId());
+        var role=roles.createRole(writer,t.id(),"BSR_CRM_WRITER","Explicit CRM writer");
+        roles.grant(writer,t.id(),role.id(),DomainPermission.CRM_WRITE);
+        roles.grant(writer,t.id(),role.id(),DomainPermission.CRM_READ);
+        roles.assignOwnWorkingRole(writer,t.id(),role.id());
+        var customer=bsrCustomers.createCompany(writer,t.id(),"BSR CRM customer",null);
+        var interaction=bsrInteractions.record(writer,t.id(),customer.id(),null,
+            kz.rm.crm.CrmInteractionService.Kind.CALL,writer.userId(),
+            Instant.parse("2026-11-28T10:00:00Z"),DUE,"bsr-real-source-001");
+        return new BsrCrmSource(t,writer,manager,staff,interaction.id());
+    }
+
+    private void bsrAssertCancellation(BsrCrmSource s) {
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM crm.customer_interaction WHERE tenant_id=? AND id=? AND row_version=1
+            """,String.class,s.tenant().id(),s.interaction())).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForList("""
+            SELECT action_code FROM crm.customer_interaction_event
+            WHERE tenant_id=? AND interaction_id=? ORDER BY new_version
+            """,String.class,s.tenant().id(),s.interaction())).containsExactly("CREATED","CANCELLED");
+        assertThat(jdbc.queryForObject("""
+            SELECT actor_id FROM crm.customer_interaction_event
+            WHERE tenant_id=? AND interaction_id=? AND action_code='CANCELLED' AND new_version=1
+            """,UUID.class,s.tenant().id(),s.interaction())).isEqualTo(s.writer().userId());
+    }
+
+    @Test void bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources() throws Exception {
+        try(var issuer=new JourneySignedActorFixture()) {
+            var s=bsrRealCrmSource(issuer);
+            UUID tenant=s.tenant().id();
+            var task=followups.create(s.manager(),tenant,s.interaction(),"Review order",
+                s.staff().userId(),DUE,"bsr-real-followup-001");
+            assertThat(followups.create(s.manager(),tenant,s.interaction(),"Review order",
+                s.staff().userId(),DUE,"bsr-real-followup-001")).isEqualTo(task);
+            var started=tasks.start(s.staff(),tenant,task.id(),0,"bsr-real-start-001");
+            var due=tasks.reschedule(s.manager(),tenant,task.id(),DUE.plusSeconds(3600),
+                started.version(),"bsr-real-reschedule-001");
+            var completed=tasks.complete(s.staff(),tenant,task.id(),due.version(),"bsr-real-complete-001");
+            assertThat(completed.state()).isEqualTo(TaskState.COMPLETED);
+            assertThat(completed.version()).isEqualTo(3);
+            assertThat(followups.getMine(s.manager(),tenant,task.id()).interactionId()).isEqualTo(s.interaction());
+            assertThat(jdbc.queryForList("""
+                SELECT action_code FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+                """,String.class,tenant,task.id())).containsExactly("CREATED","STARTED","DUE_DATE_CHANGED","COMPLETED");
+            assertThat(jdbc.queryForList("""
+                SELECT actor_user_id FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+                """,UUID.class,tenant,task.id())).containsExactly(s.manager().userId(),s.staff().userId(),
+                    s.manager().userId(),s.staff().userId());
+            var other=bsrRealCrmSource(issuer);
+            assertThatThrownBy(()->followups.create(s.manager(),tenant,other.interaction(),"Review order",
+                s.staff().userId(),DUE,"bsr-foreign-followup-001")).hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
+            bsrInteractions.cancel(s.writer(),tenant,s.interaction(),0);
+            bsrAssertCancellation(s);
+            assertThatThrownBy(()->followups.create(s.manager(),tenant,s.interaction(),"Review order",
+                s.staff().userId(),DUE,"bsr-closed-followup-001")).hasMessage("TASK_CRM_INTERACTION_NOT_ACTIVE");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=?",
+                Integer.class,tenant)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=?",
+                Integer.class,tenant)).isEqualTo(1);
+            assertThat(tasks.getMine(s.manager(),tenant,task.id())).isEqualTo(completed);
+        }
+    }
+
+    @Test void bsrTask02RealCancellationAndFollowupBothCommitOrdersPg() throws Exception {
+        try(var conn=dataSource.getConnection()) {
+            Assumptions.assumeTrue(conn.getMetaData().getDatabaseProductName().toLowerCase().contains("postgresql"));
+        }
+        try(var issuer=new JourneySignedActorFixture()) {
+            for(boolean cancelFirst:new boolean[]{false,true}) {
+                var s=bsrRealCrmSource(issuer);
+                UUID tenant=s.tenant().id();
+                var created=new java.util.concurrent.atomic.AtomicReference<TaskService.Task>();
+                Runnable create=()->created.set(followups.create(s.manager(),tenant,s.interaction(),
+                    "Review order",s.staff().userId(),DUE,"bsr-race-followup-001"));
+                Runnable cancel=()->bsrInteractions.cancel(s.writer(),tenant,s.interaction(),0);
+                // Requires the real PostgreSQL blocker relationship, not just scheduling delay.
+                xdOrderedPermissionRace(cancelFirst?cancel:create,cancelFirst?create:cancel,
+                    cancelFirst?"TASK_CRM_INTERACTION_NOT_ACTIVE":null,false);
+                bsrAssertCancellation(s);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_item WHERE tenant_id=?",
+                    Integer.class,tenant)).isEqualTo(cancelFirst?0:1);
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_crm_followup WHERE tenant_id=?",
+                    Integer.class,tenant)).isEqualTo(cancelFirst?0:1);
+                var snapshot=snapshots.capture(s.manager(),tenant,s.interaction(),"bsr-race-snapshot-001");
+                assertThat(snapshot.itemCount()).isEqualTo(cancelFirst?0:1);
+                assertThat(snapshots.verifyIntegrity(s.manager(),tenant,snapshot.id())).isTrue();
+                assertThat(snapshots.capture(s.manager(),tenant,s.interaction(),"bsr-race-snapshot-001"))
+                    .isEqualTo(snapshot);
+                if(cancelFirst) {
+                    assertThat(created.get()).isNull();
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_event WHERE tenant_id=?",
+                        Integer.class,tenant)).isZero();
+                } else {
+                    var task=created.get();
+                    assertThat(task).isNotNull();
+                    assertThat(followups.create(s.manager(),tenant,s.interaction(),"Review order",
+                        s.staff().userId(),DUE,"bsr-race-followup-001")).isEqualTo(task);
+                    var cancelled=reconciliation.reconcileCancelled(s.manager(),tenant,s.interaction(),
+                        task.id(),task.version(),"bsr-race-reconcile-001");
+                    assertThat(cancelled.state()).isEqualTo(TaskState.CANCELLED);
+                    assertThat(reconciliation.reconcileCancelled(s.manager(),tenant,s.interaction(),
+                        task.id(),task.version(),"bsr-race-reconcile-001")).isEqualTo(cancelled);
+                    assertThat(jdbc.queryForList("""
+                        SELECT action_code FROM crm.task_event WHERE tenant_id=? AND task_id=? ORDER BY new_version
+                        """,String.class,tenant,task.id())).containsExactly("CREATED","CANCELLED");
+                    assertThat(jdbc.queryForObject("""
+                        SELECT reason_code FROM crm.task_event WHERE tenant_id=? AND task_id=? AND action_code='CANCELLED'
+                        """,String.class,tenant,task.id())).isEqualTo("SOURCE_CANCELLED");
+                    assertThat(snapshots.page(s.manager(),tenant,snapshot.id(),null,10).items())
+                        .containsExactly(new TaskReconciliationSnapshotService.Item(task.id(),TaskState.OPEN,0));
+                    assertThat(snapshots.verifyIntegrity(s.manager(),tenant,snapshot.id())).isTrue();
+                }
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.task_reconciliation_snapshot WHERE tenant_id=?",
+                    Integer.class,tenant)).isEqualTo(1);
+            }
+        }
     }
 }

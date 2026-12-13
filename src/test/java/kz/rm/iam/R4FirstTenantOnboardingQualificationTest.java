@@ -155,15 +155,16 @@ class R4FirstTenantOnboardingQualificationTest {
         UUID user=account();
         verifyEmail(user);
         UUID first=UUID.randomUUID(), second=UUID.randomUUID();
+        String legal="R4-concurrent-"+UUID.randomUUID();
         CountDownLatch start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)) {
             var a=pool.submit(()->{
                 start.await(10,TimeUnit.SECONDS);
-                return onboarding.createFirstTenant(actor(user),first,"R4 LLP","R4","KZ");
+                return onboarding.createFirstTenant(actor(user),first,legal,"R4","KZ");
             });
             var b=pool.submit(()->{
                 start.await(10,TimeUnit.SECONDS);
-                return onboarding.createFirstTenant(actor(user),second,"R4 LLP","R4","KZ");
+                return onboarding.createFirstTenant(actor(user),second,legal,"R4","KZ");
             });
             start.countDown();
             int success=0, denied=0;
@@ -179,7 +180,18 @@ class R4FirstTenantOnboardingQualificationTest {
         }
         assertThat(tenantRows(first)+tenantRows(second)).isEqualTo(1);
         assertThat(events(first)+events(second)).isEqualTo(1);
-        assertThat(access.myTenants(actor(user))).hasSize(1);
+        UUID winner=tenantRows(first)==1?first:second;
+        UUID loser=winner.equals(first)?second:first;
+        UUID organization=jdbc.queryForObject(
+                "SELECT organization_id FROM public.iam_workspace WHERE id=?",UUID.class,winner);
+        assertProvisioned(user,winner,organization,legal);
+        // Independent losing-key oracle: no orphan config, grant, event or capture.
+        assertThat(footprint(user,loser,legal))
+                .isEqualTo(new Footprint(1,0,1,0,0,0));
+        assertThat(count("SELECT count(*) FROM public.iam_tenant_user_role WHERE user_id=? OR tenant_id=?",user,loser))
+                .isZero();
+        assertThat(access.myTenants(actor(user))).extracting(MyAccessService.Tenant::tenantId)
+                .containsExactly(winner);
     }
 
     // Independent, fixture-scoped SQL oracle: no service query or global row count.
