@@ -2635,10 +2635,12 @@ class TaskServiceQualificationTest {
                 assertThat(snapshot.itemCount()).isEqualTo(cancelFirst?0:1);
                 // First response must equal the independent persisted timestamp,
                 // not merely match the replay after a lossy time conversion.
-                assertThat(snapshot.capturedAt()).isEqualTo(jdbc.queryForObject("""
+                Instant persistedCapturedAt=jdbc.queryForObject("""
                     SELECT captured_at FROM crm.task_reconciliation_snapshot
                     WHERE tenant_id=? AND id=?
-                    """,(rs,n)->rs.getTimestamp(1).toInstant(),tenant,snapshot.id()));
+                    """,(rs,n)->rs.getTimestamp(1).toInstant(),tenant,snapshot.id());
+                assertThat(persistedCapturedAt).isNotNull();
+                assertThat(snapshot.capturedAt()).isEqualTo(persistedCapturedAt);
                 assertThat(snapshots.verifyIntegrity(s.manager(),tenant,snapshot.id())).isTrue();
                 assertThat(snapshots.capture(s.manager(),tenant,s.interaction(),"bsr-race-snapshot-001"))
                     .isEqualTo(snapshot);

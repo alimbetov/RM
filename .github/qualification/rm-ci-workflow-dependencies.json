@@ -24,16 +24,18 @@
   "workflows": [
     {
       "path": ".github/workflows/crm-r12-populated-upgrade.yml",
-      "reviewedBlob": "0fe86be70636bf051d91d5d3e602350e82122e23",
+      "reviewedBlob": "4187de60bb65d8a079719e5f4e70042ad124e0fc",
       "domainHint": "CRM",
       "mandatoryRelease": true,
       "workflowName": "CRM R1.2 Populated PostgreSQL Upgrade Qualification",
       "directReview": [
         "HISTORICAL_UPGRADE",
-        "SHARED_CONTEXT"
+        "SHARED_CONTEXT",
+        "R1BC_RQ2_HISTORICAL_MAVEN_READ_ONLY_FALLBACK_REVIEW"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preR1bcRq2ReviewedBlob": "0fe86be70636bf051d91d5d3e602350e82122e23"
     },
     {
       "path": ".github/workflows/crm-r21b-exact-sha.yml",
@@ -659,16 +661,18 @@
     },
     {
       "path": ".github/workflows/sales-084-populated-upgrade.yml",
-      "reviewedBlob": "fe9cd7c2e83f86b9285e3fd10d1a3004239ec72e",
+      "reviewedBlob": "00b5a256551d85dbf7105cd9389de238a1beae8e",
       "domainHint": "SALES",
       "mandatoryRelease": true,
       "workflowName": "SALES 08.4 Populated PostgreSQL Upgrade Qualification",
       "directReview": [
         "HISTORICAL_UPGRADE",
-        "SHARED_CONTEXT"
+        "SHARED_CONTEXT",
+        "R1BC_RQ2_HISTORICAL_MAVEN_READ_ONLY_FALLBACK_REVIEW"
       ],
       "closure": "UNQUALIFIED",
-      "decision": "EXECUTE_REQUIRED"
+      "decision": "EXECUTE_REQUIRED",
+      "preR1bcRq2ReviewedBlob": "fe9cd7c2e83f86b9285e3fd10d1a3004239ec72e"
     }
   ]
 }
