@@ -419,3 +419,14 @@ test('quarantine restock rejects missing movement and mismatched receipt as unkn
  const {client}=fixture([csrf(),json({returnId:org,resolutionId:id,state:'RESTOCKED',version:7,stockMovementId:null})]);
  await assert.rejects(client.changeReturn(id,org,row,{kind:'resolve',action:'RESTOCK',evidence:'UAT'},'stable-key'),{kind:'unknown-outcome'});
 });
+
+test('only typed problem+json price conflict carries reconfirmation code; no automatic retry',async()=>{
+ for(const [body,media,code] of [
+  [{code:'PRICE_RECONFIRM_REQUIRED'},'application/problem+json','PRICE_RECONFIRM_REQUIRED'],
+  [{code:'PRICE_RECONFIRM_REQUIRED'},'application/json',null],
+  [{code:'OTHER_CONFLICT'},'application/problem+json',null]]){
+  const {client,calls}=fixture([csrf(),new Response(JSON.stringify(body),{status:409,headers:{'content-type':media}})]);
+  await assert.rejects(client.createManualOrder(id,id,org,3,{offerId:org,quantity:2,expectedOfferVersion:4},'stable-key'),{kind:'conflict',status:409,code});
+  assert.equal(calls.length,2);
+ }
+});

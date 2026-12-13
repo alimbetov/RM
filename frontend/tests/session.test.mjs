@@ -242,3 +242,52 @@ test('ordinary warehouse selector checks revocation again before opening cached 
  assert.equal(c.getSnapshot().failure,'denied');assert.equal(c.getSnapshot().business,null);
  assert.equal(calls,4);
 });
+
+function manualPriceFixture({race=false,unknown=false}={}){
+ const offer={tenantId:'a',id:'o',catalogItemId:'sku',title:'Offer',unitPrice:50,currency:'KZT',state:'PUBLISHED',rowVersion:1};
+ const product={tenantId:'a',id:'sku',kind:'PRODUCT',state:'PUBLISHED',sku:'SKU',rowVersion:1};
+ const contact={id:'contact',name:'Contact',status:'ACTIVE',email:'fixture@example.test',rowVersion:1};
+ let live={...offer};const writes=[];
+ const c=createSessionCoordinator(api({
+   myAccess:async()=>({...rbMy,permissions:['SALES_ORDER_READ','SALES_ORDER_CREATE','CRM_READ','CRM_PII_READ','CATALOG_READ','STOREFRONT_OFFER_MANAGE']}),
+   orders:async()=>businessPage(),customers:async()=>businessPage([businessCompany]),catalog:async()=>businessPage([product]),
+   contacts:async()=>businessPage([contact]),storeOffers:async()=>businessPage([offer]),storefronts:async()=>[{state:'PUBLISHED'}],
+   catalogDetail:async()=>({item:product}),storeOffer:async()=>({...live}),
+   createManualOrder:async(t,c,contact,v,lines,key)=>{
+     writes.push({lines,key});
+     if(unknown)throw new IamFailure('unknown-outcome');
+     if(race&&writes.length===1){live={...live,unitPrice:55,rowVersion:2};throw new IamFailure('conflict',409,'PRICE_RECONFIRM_REQUIRED');}
+     return 'order';
+   },
+   order:async()=>({order:{id:'order',status:'PLACED',totalAmount:live.unitPrice*2,currency:'KZT',rowVersion:0},lines:[{id:'l',offerId:'o',catalogItemId:'sku',titleSnapshot:'Offer',quantity:2,unitPriceSnapshot:live.unitPrice,currency:'KZT'}]}),
+   orderEvents:async()=>[]}));
+ return {c,writes,price:(unitPrice,rowVersion)=>{live={...live,unitPrice,rowVersion}}};
+}
+async function openManualCart(c){
+ await c.refresh();await c.select('a');await c.loadSales();await c.prepareManualOrder();
+ await c.prepareManualOrder(0,0,'c','sku');c.addManualLine('o',2);
+}
+test('manual order requires independent consent for every new quote and never silently updates cart',async()=>{
+ const {c,writes,price}=manualPriceFixture();await openManualCart(c);price(55,2);
+ await c.createManualOrder('contact',null);assert.equal(writes.length,0);
+ let q=c.getSnapshot().business.manual.reconfirmation;
+ assert.equal(q.previous[0].offer.unitPrice,50);assert.equal(q.current[0].offer.unitPrice,55);assert.equal(q.current[0].quantity,2);
+ await c.createManualOrder('contact',null);assert.equal(writes.length,0);
+ price(60,3);await c.createManualOrder('contact',null,0,true);assert.equal(writes.length,0);
+ q=c.getSnapshot().business.manual.reconfirmation;assert.equal(q.previous[0].offer.unitPrice,55);assert.equal(q.current[0].offer.unitPrice,60);
+ await c.createManualOrder('contact',null,0,true);assert.equal(writes.length,1);assert.equal(writes[0].lines[0].expectedOfferVersion,3);
+ assert.equal(c.getSnapshot().business.detail.order.status,'PLACED');assert.equal(c.getSnapshot().business.manual,null);
+});
+test('typed server price race returns a new quote without automatic retry; decline discards it',async()=>{
+ const {c,writes}=manualPriceFixture({race:true});await openManualCart(c);
+ await c.createManualOrder('contact',null);assert.equal(writes.length,1);
+ assert.equal(c.getSnapshot().business.manual.reconfirmation.current[0].offer.unitPrice,55);
+ assert.equal(c.getSnapshot().businessWriteHold,false);c.declineManualReconfirmation();
+ assert.equal(c.getSnapshot().business.manual.reconfirmation,undefined);assert.equal(c.getSnapshot().business.manual.cart.length,0);
+ await c.createManualOrder('contact',null,0,true);assert.equal(writes.length,1);
+});
+test('unknown checkout outcome does not become a new quote or permit resubmission',async()=>{
+ const {c,writes}=manualPriceFixture({unknown:true});await openManualCart(c);
+ await c.createManualOrder('contact',null);assert.equal(writes.length,1);assert.equal(c.getSnapshot().failure,'unknown-outcome');
+ await c.refresh();await c.select('a');await c.loadSales();await c.prepareManualOrder();assert.equal(c.getSnapshot().businessWriteHold,true);assert.equal(writes.length,1);
+});
