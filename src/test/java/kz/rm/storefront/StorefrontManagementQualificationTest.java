@@ -660,6 +660,51 @@ class StorefrontManagementQualificationTest {
                 draft.id(), 2L)).isInstanceOf(SecurityException.class);
         assertThat(storefronts.get(seller, t.tenant(), draft.id()).state())
                 .isEqualTo(StorefrontSettings.State.PAUSED);
+        assertPublicationRevocationBothOrders();
+    }
+
+    private void assertPublicationRevocationBothOrders() throws Exception {
+        for(boolean publishFirst:new boolean[]{true,false}) {
+            var t=fixture();
+            UUID role=grant(t,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+            var seller=verified(t.staff());
+            var owner=verified(t.owner());
+            var store=storefronts.createDraft(seller,t.tenant(),"pub-"+UUID.randomUUID());
+            storefronts.publish(seller,t.tenant(),store.id(),0L);
+            UUID product=UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
+                    VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
+                    """,t.tenant(),product,"PUB-"+UUID.randomUUID());
+            var draft=offers.createDraft(seller,t.tenant(),product,"Protected",
+                    new java.math.BigDecimal("10.0000"),"KZT");
+            java.util.function.Supplier<StorefrontOfferService.Offer> publish=()->
+                    offers.publish(seller,t.tenant(),draft.id(),draft.rowVersion());
+            java.util.function.Supplier<Boolean> revoke=()->{
+                roles.revoke(owner,t.tenant(),role,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+                return true;
+            };
+            if(publishFirst) {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,publish,revoke);
+                assertThat(race.first().state()).isEqualTo(StorefrontOfferService.State.PUBLISHED);
+                assertThat(race.secondFailure()).isNull();
+                assertThat(race.second()).isTrue();
+            } else {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,revoke,publish);
+                assertThat(race.first()).isTrue();
+                assertThat(race.secondFailure()).isInstanceOf(SecurityException.class);
+            }
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                    String.class,t.tenant(),draft.id())).isEqualTo(publishFirst?"PUBLISHED":"DRAFT");
+            assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                    Long.class,t.tenant(),draft.id())).isEqualTo(publishFirst?1L:0L);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM crm.audit_event
+                    WHERE tenant_id=? AND entity_id=? AND action_code='STOREFRONT_OFFER_PUBLISHED'
+                    """,Integer.class,t.tenant(),draft.id())).isEqualTo(publishFirst?1:0);
+            assertThatThrownBy(()->offers.publish(seller,t.tenant(),draft.id(),publishFirst?1L:0L))
+                    .isInstanceOf(SecurityException.class);
+        }
     }
 
     private record SellerPriceR0(Fixture fixture,VerifiedActor seller,VerifiedActor owner,
@@ -787,62 +832,54 @@ class StorefrontManagementQualificationTest {
 
     @Test void postgresCommittedStorefrontPauseBlocksNewCheckoutWithoutPartialOrder() throws Exception {
         postgresOnly();
-        var t = fixture();
-        grant(t, DomainPermission.STOREFRONT_OFFER_MANAGE,
-                DomainPermission.STOREFRONT_OFFER_PUBLISH);
-        var seller = verified(t.staff());
-        var draft = storefronts.createDraft(seller, t.tenant(), "shop-" + UUID.randomUUID());
-        var published = storefronts.publish(seller, t.tenant(), draft.id(), 0L);
-        UUID product = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
-                VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
-                """, t.tenant(), product, "PG-" + UUID.randomUUID());
-        var offer = offers.createDraft(seller, t.tenant(), product,
-                "Concurrent", new java.math.BigDecimal("5.0000"), "KZT");
-        offers.publish(seller, t.tenant(), offer.id(), 0L);
-        var paused = new java.util.concurrent.CountDownLatch(1);
-        var checkoutStarted = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var pause = pool.submit(() -> tx.execute(status -> {
-                var result = storefronts.pause(seller, t.tenant(), published.id(),
-                        published.rowVersion());
-                paused.countDown();
-                try {
-                    if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
-                        throw new IllegalStateException("Pause barrier timeout");
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(e);
-                }
-                return result;
-            }));
-            var checkout = pool.submit(() -> {
-                if (!paused.await(10, java.util.concurrent.TimeUnit.SECONDS))
-                    throw new IllegalStateException("Pause admission timeout");
-                checkoutStarted.countDown();
-                return autoOrders.checkout(published.slug(),
-                        "pause-" + UUID.randomUUID() + "@example.kz",
-                        "paused-pg-0001", java.util.List.of(
-                                new kz.rm.autoorder.AutoOrderService.Line(offer.id(), 1)));
-            });
-            assertThat(checkoutStarted.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-            release.countDown();
-            assertThat(pause.get(20, java.util.concurrent.TimeUnit.SECONDS).state())
-                    .isEqualTo(StorefrontSettings.State.PAUSED);
-            assertThatThrownBy(() -> checkout.get(20, java.util.concurrent.TimeUnit.SECONDS))
-                    .isInstanceOf(java.util.concurrent.ExecutionException.class)
-                    .hasCauseInstanceOf(IllegalArgumentException.class);
-        } finally {
-            release.countDown();
+        for(boolean pauseFirst:new boolean[]{true,false}) {
+            var t=fixture();
+            grant(t,DomainPermission.STOREFRONT_OFFER_MANAGE,DomainPermission.STOREFRONT_OFFER_PUBLISH);
+            var seller=verified(t.staff());
+            var draft=storefronts.createDraft(seller,t.tenant(),"shop-"+UUID.randomUUID());
+            var published=storefronts.publish(seller,t.tenant(),draft.id(),0L);
+            UUID product=UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO crm.cat_item(tenant_id,id,sku,kind,source_locale,state,created_at)
+                    VALUES (?,?,?,'PRODUCT','ru','PUBLISHED',CURRENT_TIMESTAMP)
+                    """,t.tenant(),product,"PG-"+UUID.randomUUID());
+            var offer=offers.createDraft(seller,t.tenant(),product,"Concurrent",
+                    new java.math.BigDecimal("5.0000"),"KZT");
+            offers.publish(seller,t.tenant(),offer.id(),0L);
+            String email="pause-"+UUID.randomUUID()+"@example.kz";
+            String key="paused-pg-0001";
+            java.util.function.Supplier<kz.rm.autoorder.AutoOrderService.CheckoutResult> checkout=()->
+                    autoOrders.checkout(published.slug(),email,key,
+                            java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(offer.id(),1)));
+            java.util.function.Supplier<StorefrontManagementService.Storefront> pause=()->
+                    storefronts.pause(seller,t.tenant(),published.id(),published.rowVersion());
+            if(pauseFirst) {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,pause,checkout);
+                assertThat(race.first().state()).isEqualTo(StorefrontSettings.State.PAUSED);
+                assertThat(race.secondFailure()).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("Store not accepting orders");
+            } else {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactionManager,checkout,pause);
+                assertThat(race.secondFailure()).isNull();
+                assertThat(race.second().state()).isEqualTo(StorefrontSettings.State.PAUSED);
+                UUID order=race.first().order().orderId();
+                assertThat(jdbc.queryForObject("""
+                        SELECT unit_price_snapshot FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?
+                        """,java.math.BigDecimal.class,t.tenant(),order)).isEqualByComparingTo("5.0000");
+            }
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.store_front WHERE tenant_id=?",
+                    String.class,t.tenant())).isEqualTo("PAUSED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                    Integer.class,t.tenant())).isEqualTo(pauseFirst?0:1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order_line WHERE tenant_id=?",
+                    Integer.class,t.tenant())).isEqualTo(pauseFirst?0:1);
+            assertThatThrownBy(()->autoOrders.checkout(published.slug(),"late-"+UUID.randomUUID()+"@example.kz",
+                    "paused-pg-0002",java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(offer.id(),1))))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Store not accepting orders");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                    Integer.class,t.tenant())).isEqualTo(pauseFirst?0:1);
         }
-        assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM crm.sales_order WHERE tenant_id=?
-                """, Integer.class, t.tenant())).isZero();
     }
-
 
     @Test void curR1cSellerApprovedKztUsesCanonicalRevisionAndRejectsStaleApproval() {
         Fixture t=fixture();

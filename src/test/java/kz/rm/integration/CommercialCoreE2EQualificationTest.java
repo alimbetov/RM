@@ -621,6 +621,49 @@ class CommercialCoreE2EQualificationTest {
                 WHERE tenant_id=? AND location_id=? AND item_id=?
                 """, BigDecimal.class, c.tenant(), c.warehouse(), item.id()))
                 .isEqualByComparingTo("2");
+        assertArchiveStocktakeBothOrders();
+    }
+
+    private void assertArchiveStocktakeBothOrders() throws Exception {
+        for(boolean archiveFirst:new boolean[]{true,false}) {
+            var c=setup();
+            var item=product(c);
+            stock.receive(c.staff(),c.tenant(),c.warehouse(),item.id(),
+                    "stocktake-seed-"+UUID.randomUUID(),BigDecimal.ONE);
+            stock.writeOff(c.staff(),c.tenant(),c.warehouse(),item.id(),
+                    "stocktake-zero-"+UUID.randomUUID(),BigDecimal.ONE,InventoryMovementService.WriteOffCause.OTHER);
+            var before=jdbc.queryForList("""
+                    SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?
+                    """,c.tenant(),c.warehouse(),item.id());
+            assertThat(before).hasSize(1);
+            java.util.function.Supplier<CatalogItemService.Item> archive=()->
+                    catalog.archive(c.staff(),c.tenant(),item.id(),item.rowVersion());
+            java.util.function.Supplier<kz.rm.inventory.dto.InventoryStocktakeDto> start=()->
+                    stock.startStocktake(c.staff(),c.tenant(),c.warehouse(),
+                            List.of(item.id()),"archive-stocktake-"+UUID.randomUUID());
+            if(archiveFirst) {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactions,archive,start);
+                assertThat(race.first().state()).isEqualTo(CatalogItem.State.ARCHIVED);
+                assertThat(race.secondFailure()).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("Non-archived tenant PRODUCT required");
+            } else {
+                var race=kz.rm.testing.PgOrderedRace.run(jdbc,transactions,start,archive);
+                assertThat(race.first().id()).isNotNull();
+                assertThat(race.secondFailure()).isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("CATALOG_ARCHIVE_BLOCKED_BY_INVENTORY");
+            }
+            assertThat(jdbc.queryForObject("SELECT state FROM crm.cat_item WHERE tenant_id=? AND id=?",
+                    String.class,c.tenant(),item.id())).isEqualTo(archiveFirst?"ARCHIVED":"PUBLISHED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stocktake WHERE tenant_id=? AND status='OPEN'",
+                    Integer.class,c.tenant())).isEqualTo(archiveFirst?0:1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stocktake_line WHERE tenant_id=? AND item_id=?",
+                    Integer.class,c.tenant(),item.id())).isEqualTo(archiveFirst?0:1);
+            assertThat(jdbc.queryForList("""
+                    SELECT * FROM crm.inv_stock_balance WHERE tenant_id=? AND location_id=? AND item_id=?
+                    """,c.tenant(),c.warehouse(),item.id())).isEqualTo(before);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.inv_stock_movement WHERE tenant_id=? AND item_id=?",
+                    Integer.class,c.tenant(),item.id())).isEqualTo(2);
+        }
     }
 
     @Test void postgresArchiveAndOfferPublicationAreSerializedInBothOrders() throws Exception {
