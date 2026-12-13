@@ -25,7 +25,8 @@ type InventoryView=Readonly<{kind:'inventory';permissions:readonly string[];list
 type ManualContact=Readonly<{id:string;name:string|null;rowVersion:number}>;
 type CartLine=Readonly<{offer:Readonly<StoreOffer>;quantity:number}>;
 type PickerCandidates=Readonly<{page:number;totalPages:number;ids:readonly string[]}>;
-type ManualSelector=Readonly<{cart:readonly CartLine[];customers:ReadPage<CustomerSummary>;products:ReadPage<CatalogItem>;customerId:string|null;itemId:string|null;contacts:ReadPage<ManualContact>|null;offers:ReadPage<StoreOffer>|null}>;
+type PriceReconfirmation=Readonly<{contactId:string;contactVersion:number;previous:readonly CartLine[];current:readonly CartLine[]}>;
+type ManualSelector=Readonly<{reconfirmation?:PriceReconfirmation;cart:readonly CartLine[];customers:ReadPage<CustomerSummary>;products:ReadPage<CatalogItem>;customerId:string|null;itemId:string|null;contacts:ReadPage<ManualContact>|null;offers:ReadPage<StoreOffer>|null}>;
 type SalesWarehouse=Readonly<{rows:ReadPage<Warehouse>;eligible:readonly string[]}>;
 type SalesView=Readonly<{kind:'sales';permissions:readonly string[];list:ReadPage<OrderSummary>;status:OrderState|undefined;detail:Readonly<OrderDetail>|null;events:readonly Readonly<OrderEvent>[];eventPage:number;manual:ManualSelector|null;warehouses:SalesWarehouse|null;reservations:readonly Readonly<Reservation>[]|null;queue:readonly Readonly<PickingQueueRow>[]|null;queueWarehouse:string|null;queuePage:number;picking:Readonly<{orderId:string;warehouseId:string;actorId:string;progress:PickProgress;recipients?:PickerCandidates}>|null;pickup:Readonly<PickupPreview>|null;handover:Readonly<PickupReceipt>|null;confirmed:boolean}>;
 type ReturnView=Readonly<{kind:'returns';permissions:readonly string[];mode:'seller'|'warehouse';page:number;filter:string|undefined;items:readonly Readonly<ReturnSummary>[];detail:Readonly<StaffReturnDetail>|null;warehouses:SalesWarehouse|null;warehouseId:string|null;result:Readonly<ReturnResult>|null}>;
@@ -765,6 +766,7 @@ export function createSessionCoordinator(api:SessionApi) {
     },
     async prepareManualOrder(customerPage=0,productPage=0,customerId:string|null=null,itemId:string|null=null,contactPage=0,offerPage=0){
       const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||businessUnknown.has(e.tenantId))return;
+      if(p.manual?.reconfirmation)return;
       if(customerId&&!(p.manual?.customerId===customerId||p.manual?.customers.items.some(c=>c.id===customerId&&c.status==='ACTIVE')))return;
       if(itemId&&!(p.manual?.itemId===itemId||p.manual?.products.items.some(c=>c.id===itemId&&c.state==='PUBLISHED'&&c.kind==='PRODUCT')))return;
       await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
@@ -781,18 +783,27 @@ export function createSessionCoordinator(api:SessionApi) {
     },
     addManualLine(offerId:string,quantity:number){
       const p=state.business;if(pending||creation||!state.selected||p?.kind!=='sales'||!p.manual?.customerId||businessUnknown.has(state.selected.tenantId))return;
+      if(p.manual.reconfirmation)return;
       const offer=p.manual.offers?.items.find(o=>o.id===offerId);
       if(!offer||offer.catalogItemId!==p.manual.itemId||offer.state!=='PUBLISHED'||offer.currency!=='KZT'||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000||p.manual.cart.length>=100||p.manual.cart.some(l=>l.offer.id===offerId))return;
       state=Object.freeze({...state,business:Object.freeze({...p,manual:Object.freeze({...p.manual,cart:Object.freeze([...p.manual.cart,Object.freeze({offer:Object.freeze({...offer}),quantity})])})})});listeners.forEach(l=>l());
     },
     removeManualLine(offerId:string){
       const p=state.business;if(pending||creation||!state.selected||p?.kind!=='sales'||!p.manual)return;
+      if(p.manual.reconfirmation)return;
       state=Object.freeze({...state,business:Object.freeze({...p,manual:Object.freeze({...p.manual,cart:Object.freeze(p.manual.cart.filter(l=>l.offer.id!==offerId))})})});listeners.forEach(l=>l());
     },
-    async createManualOrder(contactId:string,offerId:string|null,quantity=0){
+    declineManualReconfirmation(){
+      const p=state.business;if(pending||creation||!state.selected||p?.kind!=='sales'||!p.manual?.reconfirmation)return;
+      state=Object.freeze({...state,business:Object.freeze({...p,manual:Object.freeze({...p.manual,reconfirmation:undefined,cart:Object.freeze([])})})});listeners.forEach(l=>l());
+    },
+    async createManualOrder(contactId:string,offerId:string|null,quantity=0,reconfirm=false){
       const e=state.selected,p=state.business;if(pending||creation||!e||p?.kind!=='sales'||!p.manual||businessUnknown.has(e.tenantId))return;
       const m=p.manual,customer=m.customerId,contact=m.contacts?.items.find(c=>c.id===contactId),offer=offerId?m.offers?.items.find(o=>o.id===offerId):null;
-      const lines:readonly CartLine[]=offerId?(offer&&m.cart.length===0?[{offer,quantity}]:[]):m.cart;
+      const salesView:SalesView=p;
+      const quote=m.reconfirmation;
+      if(reconfirm!==!!quote||quote&&(offerId!==null||contactId!==quote.contactId||contact?.rowVersion!==quote.contactVersion))return;
+      const lines:readonly CartLine[]=quote?quote.current:offerId?(offer&&m.cart.length===0?[{offer,quantity}]:[]):m.cart;
       if(!customer||!contact||!lines.length||lines.length>100||new Set(lines.map(l=>l.offer.id)).size!==lines.length||lines.some(l=>!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>1000))return;
       const key=crypto.randomUUID();
       await scopedBusiness(e,'SALES_ORDER_READ',async(t,k,a)=>{
@@ -801,13 +812,34 @@ export function createSessionCoordinator(api:SessionApi) {
         const freshContacts=await api.contacts(t,customer,m.contacts!.page);if(k!==epoch)return null;
         const storefronts=await api.storefronts(t);if(k!==epoch)return null;
         if(!freshCustomer.items.some(c=>c.id===customer&&c.status==='ACTIVE')||!freshContacts.items.some(c=>c.id===contact.id&&c.status==='ACTIVE'&&!!c.email?.trim()&&c.rowVersion===contact.rowVersion)||!storefronts.some(s=>s.state==='PUBLISHED'))throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
-        for(const line of lines){
-          const o=line.offer,item=o.catalogItemId;
-          const freshItem=await api.catalogDetail(t,item,new Date().toISOString());if(k!==epoch)return null;
-          const freshOffer=await api.storeOffer(t,item,o.id);if(k!==epoch)return null;
-          if(freshItem.item.kind!=='PRODUCT'||freshItem.item.state!=='PUBLISHED'||freshOffer.state!=='PUBLISHED'||freshOffer.currency!=='KZT'||freshOffer.rowVersion!==o.rowVersion||freshOffer.unitPrice!==o.unitPrice||freshOffer.title!==o.title)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+        async function latestLines():Promise<readonly CartLine[]|null>{
+          const result:CartLine[]=[];
+          for(const line of lines){
+            const o=line.offer,item=o.catalogItemId;
+            const freshItem=await api.catalogDetail(t,item,new Date().toISOString());if(k!==epoch)return null;
+            const freshOffer=await api.storeOffer(t,item,o.id);if(k!==epoch)return null;
+            if(freshItem.item.kind!=='PRODUCT'||freshItem.item.state!=='PUBLISHED'||freshOffer.tenantId!==t||freshOffer.id!==o.id||freshOffer.catalogItemId!==item||freshOffer.state!=='PUBLISHED'||freshOffer.currency!=='KZT'||freshOffer.rowVersion<o.rowVersion)throw Object.assign(new Error('conflict'),{name:'IamFailure',kind:'conflict'});
+            result.push(Object.freeze({offer:Object.freeze({...freshOffer}),quantity:line.quantity}));
+          }
+          return Object.freeze(result);
         }
-        const id=await guardedWrite(t,()=>api.createManualOrder(t,customer,contact.id,contact.rowVersion,lines.map(l=>({offerId:l.offer.id,quantity:l.quantity,expectedOfferVersion:l.offer.rowVersion})),key));if(k!==epoch){businessUnknown.add(t);return null;}
+        const changed=(current:readonly CartLine[])=>current.some((l,i)=>l.offer.rowVersion!==lines[i]!.offer.rowVersion||l.offer.unitPrice!==lines[i]!.offer.unitPrice||l.offer.title!==lines[i]!.offer.title);
+        function preview(current:readonly CartLine[]):SalesView{
+          return Object.freeze({...salesView,manual:Object.freeze({...m,reconfirmation:Object.freeze({contactId:contact!.id,contactVersion:contact!.rowVersion,previous:Object.freeze(lines.map(l=>Object.freeze({offer:Object.freeze({...l.offer}),quantity:l.quantity}))),current})}),confirmed:false});
+        }
+        const current=await latestLines();if(k!==epoch||!current)return null;
+        if(changed(current))return preview(current);
+        let id:string;
+        try{id=await guardedWrite(t,()=>api.createManualOrder(t,customer,contact.id,contact.rowVersion,lines.map(l=>({offerId:l.offer.id,quantity:l.quantity,expectedOfferVersion:l.offer.rowVersion})),key));}
+        catch(error){
+          // A typed, definitive rollback is not an unknown write outcome. Never
+          // retry automatically; fetch a new quote and require a fresh consent.
+          if(failureOf(error)!=='conflict'||(error as {code?:string}).code!=='PRICE_RECONFIRM_REQUIRED')throw error;
+          const newer=await latestLines();if(k!==epoch||!newer)return null;
+          if(!changed(newer))throw error;
+          return preview(newer);
+        }
+        if(k!==epoch){businessUnknown.add(t);return null;}
         try{const v=await readSales(t,k,a,0,undefined,id,0,true);
           if(!v?.detail||v.detail.order.status!=='PLACED'||v.detail.lines.length!==lines.length||!lines.every(l=>v.detail!.lines.filter(x=>x.offerId===l.offer.id&&x.catalogItemId===l.offer.catalogItemId&&x.quantity===l.quantity&&x.unitPriceSnapshot===l.offer.unitPrice&&x.titleSnapshot===l.offer.title&&x.currency==='KZT').length===1))uncertain(t);
           return v;

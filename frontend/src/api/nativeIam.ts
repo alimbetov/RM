@@ -94,7 +94,8 @@ export type IamFailureKind = 'invalid'|'unauthenticated'|'denied'|'not-found'|'c
 export class IamFailure extends Error {
   readonly kind:IamFailureKind;
   readonly status:number|null;
-  constructor(kind:IamFailureKind,status:number|null=null) {super(kind);this.name='IamFailure';this.kind=kind;this.status=status;}
+  readonly code:'PRICE_RECONFIRM_REQUIRED'|null;
+  constructor(kind:IamFailureKind,status:number|null=null,code:'PRICE_RECONFIRM_REQUIRED'|null=null) {super(kind);this.name='IamFailure';this.kind=kind;this.status=status;this.code=code;}
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isObject(x:unknown):x is Record<string,unknown>{return typeof x==='object'&&x!==null&&!Array.isArray(x)}
@@ -243,7 +244,13 @@ export function createNativeIamCandidate(location:URL,transport:typeof fetch=fet
     let r:Response;
     try {r=await transport(((path.startsWith('tenants/')||path.startsWith('reference/kato/')||path.startsWith('buyer/'))?base.slice(0,-4):base)+path,{method,headers,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal,body:body===undefined?undefined:JSON.stringify(body)});}
     catch {throw new IamFailure(method!=='GET'?'unknown-outcome':'unavailable');}
-    if(r.status!==expected)throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status);
+    if(r.status!==expected){
+      let code:'PRICE_RECONFIRM_REQUIRED'|null=null;
+      if(r.status===409&&(r.headers.get('content-type')??'').split(';')[0]?.trim()==='application/problem+json'){
+        try{const problem:unknown=await r.json();if(isObject(problem)&&problem.code==='PRICE_RECONFIRM_REQUIRED')code='PRICE_RECONFIRM_REQUIRED';}catch{/* untyped conflict remains a conflict */}
+      }
+      throw new IamFailure(r.ok?(method!=='GET'?'unknown-outcome':'invalid-response'):statusKind(r.status,method!=='GET'),r.status,code);
+    }
     return r;
   }
   async function json(r:Response,mutation=false):Promise<unknown>{try{return await r.json()}catch{throw new IamFailure(mutation?'unknown-outcome':'invalid-response',r.status)}}
