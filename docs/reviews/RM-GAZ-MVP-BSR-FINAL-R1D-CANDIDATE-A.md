@@ -1,0 +1,14 @@
+# RM-GAZ-MVP-BSR-FINAL-R1D — bounded candidate A (not admitted)
+
+Parent: 0aa6ad791ab1840387ca867180dd1f66db38aeb6. RQ5 was in progress at preparation. No canonical FAS/BSR promotion, production changes, migrations, workflow changes or new test methods. Existing R1A historical evidence remains immutable; the following is an additive candidate crosswalk, not an execution map.
+
+| BSR | Candidate source/method | Residual |
+| --- | --- | --- |
+| CORE-CAT-01 | CatalogQualificationTest.twoTenantCatalogSkuPricePublicationAndReadOnlyBoundary; sellerEditR1SplitEmployeeGrantsPreserveCatalogVersionsAndImmutablePriceHistory; sellerEditR0PgCatalogNumericBoundariesRejectBeforeSqlWithoutVersionChange (strengthened) | Actual signed/HTTP variants; catalog format vs ISO/public currency policy must not be conflated. |
+| CORE-CAT-02 | StorefrontManagementQualificationTest.sellerEditR1CatalogPriceAndSellerOfferPriceHaveIndependentHistories (strengthened); concurrentSellerPriceUpdateAndCheckoutCannotMixCommercialSnapshot | Explicit ordered races and full header evidence; existing translation CAS alone is not checkout evidence. |
+| CORE-CAT-03 | CommercialCoreE2EQualificationTest.publishedOfferAndOpenStocktakePreventUnsafeArchive; postgresArchiveWinsThenConcurrentReceiptCannotStrandStock; postgresReceiptWinsThenArchiveDetectsCommittedStock; postgresArchiveAndOfferPublicationAreSerializedInBothOrders | Both stocktake schedules and observed blocker edge. |
+| CORE-STO-01 | StorefrontManagementQualificationTest.sellerCanCreatePublishPauseAndResumeWithAuditAndStaleCheck; grantsAreRequiredAndForeignStorefrontIsNotAddressable; managementAndPublicationPermissionsAreIndependent | Workspace status and signed actor variants. |
+| CORE-STO-02 | StorefrontManagementQualificationTest.offerVersionCasAndCheckoutSnapshotStayImmutable (strengthened); foreignOfferAndServiceCatalogCannotEnterStockBackedStorefront | Real HTTP/UI and remaining denial variants. |
+| CORE-STO-03 | StorefrontManagementQualificationTest.pass09RevocationIsEffectiveAcrossBothOfferEntryPoints; postgresCommittedStorefrontPauseBlocksNewCheckoutWithoutPartialOrder | Checkout-first and publication/revoke both orders; observe pg_blocking_pids. Existing pause-first latch alone is insufficient. |
+
+Candidate A adds malformed catalog currency and exact price count; complete stored old order-line row equality; successful hide, stale/fresh repeated hide conflict, no-op price update, denied hidden checkout and independent audit/version/order counts. Catalog accepts three uppercase letters at this layer; do not claim ISO registry validation for catalog. Storefront validates ISO 4217 separately. No Java/H2/PG execution claimed. Fresh candidate CI required after parent qualification and controlled integration. Expected method inventory unchanged, subject to runner verification. Remaining BSRs HOLD.

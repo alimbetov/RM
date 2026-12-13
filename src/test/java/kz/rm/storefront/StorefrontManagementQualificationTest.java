@@ -190,6 +190,37 @@ class StorefrontManagementQualificationTest {
         assertThatThrownBy(() -> offers.hide(seller, t.tenant(), draft.id(),
                 changed.rowVersion())).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("STALE");
+
+        var hidden = offers.hide(seller, t.tenant(), draft.id(), resumed.rowVersion());
+        assertThat(hidden.state()).isEqualTo(StorefrontOfferService.State.HIDDEN);
+        assertThat(hidden.rowVersion()).isEqualTo(resumed.rowVersion()+1);
+        assertThatThrownBy(() -> offers.hide(seller,t.tenant(),draft.id(),resumed.rowVersion()))
+                .isInstanceOf(StorefrontConflictException.class).hasMessage("STALE_OFFER_VERSION");
+        assertThatThrownBy(() -> offers.hide(seller,t.tenant(),draft.id(),hidden.rowVersion()))
+                .isInstanceOf(StorefrontConflictException.class).hasMessage("OFFER_INVALID_STATE");
+        var unchanged = offers.updatePrice(seller,t.tenant(),draft.id(),
+                hidden.title(),hidden.unitPrice(),hidden.currency(),hidden.rowVersion());
+        assertThat(unchanged).isEqualTo(hidden);
+        assertThatThrownBy(() -> autoOrders.checkout(store.slug(),
+                "hidden-" + UUID.randomUUID() + "@example.kz","offer-hidden-0003",
+                java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(draft.id(),1))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.sales_order WHERE tenant_id=?",
+                Integer.class,t.tenant())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT state FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                String.class,t.tenant(),draft.id())).isEqualTo("HIDDEN");
+        assertThat(jdbc.queryForObject("SELECT row_version FROM crm.store_offer WHERE tenant_id=? AND id=?",
+                Long.class,t.tenant(),draft.id())).isEqualTo(hidden.rowVersion());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.audit_event
+                WHERE tenant_id=? AND entity_id=? AND action_code='STOREFRONT_OFFER_HIDDEN'
+                  AND actor_user_id=?
+                """,Integer.class,t.tenant(),draft.id(),t.staff())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM crm.audit_event
+                WHERE tenant_id=? AND entity_id=? AND action_code='STOREFRONT_OFFER_PRICE_UPDATED'
+                """,Integer.class,t.tenant(),draft.id())).isEqualTo(1);
+        assertThat(offers.priceHistory(seller,t.tenant(),draft.id(),0,10)).hasSize(2);
     }
 
     @Test void pass09PausedStorefrontCannotBeBypassedThroughSecondOfferService() {
@@ -302,6 +333,11 @@ class StorefrontManagementQualificationTest {
                 "r1-old-"+UUID.randomUUID()+"@example.kz","r1-cat-first-"+UUID.randomUUID(),
                 java.util.List.of(new kz.rm.autoorder.AutoOrderService.Line(offer.id(),1)))
                 .order().orderId();
+        // Capture the complete stored order-line row before either price history changes.
+        var oldLineSnapshot=jdbc.queryForList(
+                "SELECT * FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                t.tenant(),oldOrder);
+        assertThat(oldLineSnapshot).hasSize(1);
 
         var catalogRepriced=catalog.addPriceRevision(seller,t.tenant(),product.id(),
                 new java.math.BigDecimal("150.0000"),"KZT",
@@ -359,6 +395,9 @@ class StorefrontManagementQualificationTest {
                 WHERE tenant_id=? AND item_id=? AND action_code='PRICE_REVISED'
                 """,Integer.class,t.tenant(),product.id())).isEqualTo(2);
         assertThat(sellerRepriced.rowVersion()).isEqualTo(offer.rowVersion()+1);
+        assertThat(jdbc.queryForList(
+                "SELECT * FROM crm.sales_order_line WHERE tenant_id=? AND order_id=?",
+                t.tenant(),oldOrder)).isEqualTo(oldLineSnapshot);
     }
 
     @Test void sellerEditR1EmployeePriceAndPublisherRolesCannotRewriteCommittedOrders() {

@@ -620,6 +620,14 @@ class CatalogQualificationTest {
                     Instant.parse("2026-11-02T00:00:00Z"),1))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid effective price");
         }
+        // Catalog validates the currency format; storefront additionally validates ISO 4217.
+        for(String malformed:new String[]{null,"kzt","KZ","KZT ","123"}) {
+            assertThatThrownBy(()->commands.addPriceRevision(actor,t.tenant(),item.id(),BigDecimal.ONE,
+                    malformed,Instant.parse("2026-11-02T00:00:00Z"),1))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid effective price");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
+                Integer.class,t.tenant(),item.id())).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT unit_price FROM crm.cat_price WHERE tenant_id=? AND item_id=?",
                 BigDecimal.class,t.tenant(),item.id())).isEqualByComparingTo(max);
         assertThat(jdbc.queryForObject("SELECT row_version FROM crm.cat_item WHERE tenant_id=? AND id=?",
