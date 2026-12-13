@@ -114,10 +114,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Copy exact-SHA preflight outside checkout
+        id: candidate-cache
+        env:
+          CANDIDATE_MAVEN_KEY: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
+          printf 'key=%s\n' "$CANDIDATE_MAVEN_KEY" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: bec36b306e1f5627bffa8b93f31434357a1b8e36
@@ -130,6 +134,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+          # Both historical and current parent POMs use Boot 4.1.3.
+          # Dependency bytes only, no prior test or admission reuse.
+          restore-keys: |
+            ${{ steps.candidate-cache.outputs.key }}
+            rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
       - name: Preflight Maven dependencies 2 (bounded retry)
         shell: bash
         run: |
@@ -253,10 +263,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Copy exact-SHA preflight outside checkout
+        id: candidate-cache
+        env:
+          CANDIDATE_MAVEN_KEY: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
+          printf 'key=%s\n' "$CANDIDATE_MAVEN_KEY" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: e58b147aa23e8541f2759ba3b226eaa61d9b4c91
@@ -269,6 +283,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+          # Both historical and current parent POMs use Boot 4.1.3.
+          # Dependency bytes only, no prior test or admission reuse.
+          restore-keys: |
+            ${{ steps.candidate-cache.outputs.key }}
+            rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
       - name: Preflight Maven dependencies 4 (bounded retry)
         shell: bash
         run: |
@@ -360,10 +380,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Copy exact-SHA preflight outside checkout
+        id: candidate-cache
+        env:
+          CANDIDATE_MAVEN_KEY: rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/pom.xml', '.github/scripts/rm-maven-preflight.sh') }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cp .github/scripts/rm-maven-preflight.sh "$RUNNER_TEMP/rm-maven-preflight.sh"
+          printf 'key=%s\n' "$CANDIDATE_MAVEN_KEY" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           ref: 0efd1d4252e39fa0c84ecb0ffcf285534ba8401e
@@ -376,6 +400,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+          # Both historical and current parent POMs use Boot 4.1.3.
+          # Dependency bytes only, no prior test or admission reuse.
+          restore-keys: |
+            ${{ steps.candidate-cache.outputs.key }}
+            rm-maven-runtime-v3-${{ runner.os }}-${{ runner.arch }}-jdk21-
+            rm-maven-runtime-v2-${{ runner.os }}-${{ runner.arch }}-jdk21-
       - name: Preflight Maven dependencies 6 (bounded retry)
         shell: bash
         run: |

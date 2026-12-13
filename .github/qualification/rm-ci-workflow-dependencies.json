@@ -158,18 +158,20 @@
     },
     {
       "path": ".github/workflows/rm-cur-r2c-policy-postgresql.yml",
-      "reviewedBlob": "624087b5ed8fb200fe21fcc3b1f6c7068e74e6b3",
+      "reviewedBlob": "9ce49ae643eb18eba5c3c2bd8d4aa2b969870c07",
       "domainHint": "FX",
       "mandatoryRelease": true,
       "workflowName": "RM CUR-R2C Policy Schema PostgreSQL Qualification",
       "directReview": [
         "HISTORICAL_UPGRADE",
         "ROLE_SQL",
-        "SHARED_CONTEXT"
+        "SHARED_CONTEXT",
+        "R1BC_RQ3_ALL_THREE_PINNED_CURRENCY_MAVEN_READ_ONLY_FALLBACK_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "preCurR2CCurrentCacheReviewedBlob": "61c9ecca3fb4007dfbdbedb6c48481489bf82353"
+      "preCurR2CCurrentCacheReviewedBlob": "61c9ecca3fb4007dfbdbedb6c48481489bf82353",
+      "preR1bcRq3ReviewedBlob": "624087b5ed8fb200fe21fcc3b1f6c7068e74e6b3"
     },
     {
       "path": ".github/workflows/rm-currency-r1a-pg.yml",
