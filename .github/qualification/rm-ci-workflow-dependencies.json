@@ -84,18 +84,20 @@
     },
     {
       "path": ".github/workflows/inventory-0081-populated-upgrade.yml",
-      "reviewedBlob": "daac5ac3db688dc12ed7de960592171430e6ee0f",
+      "reviewedBlob": "02094c2c67c2e8eb2a3e8b57df2d748f9af18957",
       "domainHint": "INVENTORY",
       "mandatoryRelease": true,
       "workflowName": "INVENTORY 0081 Populated PostgreSQL Upgrade Qualification",
       "directReview": [
         "HISTORICAL_UPGRADE",
         "CROSS_DOMAIN_JOURNEY",
-        "SHARED_CONTEXT"
+        "SHARED_CONTEXT",
+        "R1BC_HISTORICAL_MAVEN_READ_ONLY_FALLBACK_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "preFinal2MavenRecoveryReviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c"
+      "preFinal2MavenRecoveryReviewedBlob": "440fe4b89bdfea87b4d822927c909cf0ac21387c",
+      "preR1bcRqReviewedBlob": "daac5ac3db688dc12ed7de960592171430e6ee0f"
     },
     {
       "path": ".github/workflows/kms-r1-qualification.yml",
@@ -537,18 +539,20 @@
     },
     {
       "path": ".github/workflows/rm-task-r2-service.yml",
-      "reviewedBlob": "f57d47ce80ed75c7389dba0249355b1f08de27b5",
+      "reviewedBlob": "ac905ee469c17b090769b7b88af257c160c8d3df",
       "domainHint": "TASK_RADAR",
       "mandatoryRelease": true,
       "workflowName": "RM TASK R2 Service Qualification",
       "directReview": [
         "H2_AND_PG",
         "SHARED_CONTEXT",
-        "FINAL_2Q1A_TASK_58_CASE_STATIC_REVIEW"
+        "FINAL_2Q1A_TASK_58_CASE_STATIC_REVIEW",
+        "R1BC_TASK_60_CASE_STRICT_H2_PG_REVIEW"
       ],
       "closure": "UNQUALIFIED",
       "decision": "EXECUTE_REQUIRED",
-      "previousReviewedBlob": "20b42adc151954330a07109b880a844982480a2f"
+      "previousReviewedBlob": "20b42adc151954330a07109b880a844982480a2f",
+      "preR1bcRqReviewedBlob": "f57d47ce80ed75c7389dba0249355b1f08de27b5"
     },
     {
       "path": ".github/workflows/rm-task-r32a-populated-upgrade.yml",

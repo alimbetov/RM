@@ -105,7 +105,14 @@ public class TaskReconciliationSnapshotService {
               (tenant_id,snapshot_id,sealed_at,items_sha256)
             VALUES (?,?,?,?)
             """,tenant,id,Timestamp.from(clock.instant()),digest);
-        return new Snapshot(id,tenant,interactionId,manager,now,items.size());
+        // Return the sealed persisted receipt on first execution as on replay.
+        // PostgreSQL may round a JVM nanosecond Instant to column precision.
+        Snapshot persisted=findByKey(tenant,manager,requestKey);
+        if(persisted==null||!id.equals(persisted.id())
+                ||!interactionId.equals(persisted.interactionId())
+                ||persisted.itemCount()!=items.size())
+            throw new IllegalStateException("TASK_SNAPSHOT_PERSISTED_RECEIPT_MISMATCH");
+        return persisted;
     }
 
     @Transactional

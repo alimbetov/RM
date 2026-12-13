@@ -36,7 +36,7 @@ jobs:
         run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: H2 task service behavioral tests
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
-      - name: Require thirty-nine H2 passes and nineteen expected database skips
+      - name: Require forty H2 passes and twenty expected database skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -44,9 +44,11 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskServiceQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==58,len(cases)
+          assert len(cases)==60,len(cases)
           assert sum(c.attrib['name']=='oidcReconciliationAndQueueDoNotExposeOtherManagersTasks' and c.find('skipped') is None for c in cases)==1
-          assert sum(c.find('skipped') is not None for c in cases)==19
+          assert sum(c.attrib['name']=='bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources' and c.find('skipped') is None for c in cases)==1
+          assert sum(c.attrib['name']=='bsrTask02RealCancellationAndFollowupBothCommitOrdersPg' and c.find('skipped') is not None for c in cases)==1
+          assert sum(c.find('skipped') is not None for c in cases)==20
           assert not any(c.find(x) is not None for c in cases for x in ('failure','error'))
           PY
       - uses: actions/upload-artifact@v4
@@ -101,7 +103,7 @@ jobs:
         run: bash .github/scripts/rm-maven-preflight.sh verify-test-runtime
       - name: PostgreSQL task lifecycle and concurrency
         run: mvn -B -ntp -Dtest=TaskServiceQualificationTest test
-      - name: Require all fifty-eight PostgreSQL cases without skips
+      - name: Require all sixty PostgreSQL cases without skips
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -109,8 +111,10 @@ jobs:
           p=Path('target/surefire-reports/TEST-kz.rm.tasks.TaskServiceQualificationTest.xml')
           assert p.is_file(),p
           cases=list(E.parse(p).getroot().iter('testcase'))
-          assert len(cases)==58,len(cases)
+          assert len(cases)==60,len(cases)
           assert sum(c.attrib['name']=='oidcReconciliationAndQueueDoNotExposeOtherManagersTasks' and c.find('skipped') is None for c in cases)==1
+          assert sum(c.attrib['name']=='bsrTask01SignedRealCrmFollowupLifecycleAndDeniedSources' and c.find('skipped') is None for c in cases)==1
+          assert sum(c.attrib['name']=='bsrTask02RealCancellationAndFollowupBothCommitOrdersPg' and c.find('skipped') is None for c in cases)==1
           assert not any(c.find(x) is not None for c in cases
                          for x in ('failure','error','skipped'))
           PY
